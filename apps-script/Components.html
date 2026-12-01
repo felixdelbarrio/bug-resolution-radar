@@ -7,8 +7,8 @@ const UI = (() => {
   const formatDays = value => value == null || !Number.isFinite(Number(value)) ? 'N/D' : `${Number(value).toLocaleString('es-ES', { maximumFractionDigits: 1 })} d`;
   const formatDate = value => value ? new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : 'N/D';
   const icon = (name, alt = '') => `<img src="${escape(BrandAssets[name] || '')}" alt="${escape(alt)}">`;
-  const empty = (title, description) => `<section class="surface-panel empty-panel"><div><h3>${escape(title)}</h3><p>${escape(description)}</p></div></section>`;
-  const kpi = item => `<article class="kpi-card"><span>${escape(item.label)}</span><strong>${escape(item.value)}</strong><small>${escape(item.hint || '')}</small></article>`;
+  const empty = (title, description) => `<section class="panel empty-panel"><div><h3>${escape(title)}</h3><p>${escape(description)}</p></div></section>`;
+  const kpi = item => `<article class="metric-card"><span>${escape(item.label)}</span><strong>${escape(item.value)}</strong><small>${escape(item.hint || '')}</small></article>`;
   const issueKey = row => row.url
     ? `<a class="issue-inline-link issue-key-anchor-button" href="${escape(row.url)}" target="_blank" rel="noopener noreferrer">${escape(row.key)}</a>`
     : `<button class="issue-inline-link issue-key-anchor-button open-issue" data-uid="${escape(row.issue_uid || row.issueUid || '')}" type="button">${escape(row.key)}</button>`;
@@ -51,7 +51,7 @@ const UI = (() => {
     const color = String(value || '').trim();
     return /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%]+\))$/i.test(color)
       ? color
-      : 'var(--bbva-primary)';
+      : 'var(--color-primary-bg-action)';
   };
   const chip = (value, kind = 'status') => `<span class="issue-chip" style="--chip-color:${semanticCss(value, kind)}">${escape(value || 'N/D')}</span>`;
   const message = (text, kind = 'info') => {

@@ -73,7 +73,7 @@ export function useDashboardParams(defaultPanel = "overview") {
     const next = new URLSearchParams(searchParams);
     for (const [key, value] of Object.entries(values)) {
       if (Array.isArray(value)) {
-        if (value.length === 0) next.delete(key);
+        if (value.length === 0 && !["status", "priority", "assignee"].includes(key)) next.delete(key);
         else next.set(key, value.join(","));
         continue;
       }

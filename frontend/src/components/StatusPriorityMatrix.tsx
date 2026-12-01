@@ -64,7 +64,7 @@ export function StatusPriorityMatrix({ matrix, onChange }: StatusPriorityMatrixP
   }
 
   return (
-    <section className="surface-panel">
+    <section className="panel">
       <div className="panel-head">
         <div>
           <p className="section-kicker">Overview</p>

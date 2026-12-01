@@ -1,0 +1,16 @@
+<style>
+@media(max-width:780px){
+:root{--layout-gutter:16px;--grid-gutter:16px}
+html,body{max-width:100%;overflow-x:hidden}
+main{padding-bottom:calc(var(--mobile-navigation-height) + var(--space-2) + env(safe-area-inset-bottom))}
+main,.footer{padding-right:max(var(--layout-gutter),env(safe-area-inset-right));padding-left:max(var(--layout-gutter),env(safe-area-inset-left))}
+.footer{flex-direction:column;padding-bottom:calc(var(--mobile-navigation-height) + var(--space-2) + env(safe-area-inset-bottom))}
+.main-nav{position:fixed;inset:auto 0 0;height:calc(var(--mobile-navigation-height) + env(safe-area-inset-bottom));padding:0 var(--space-1) env(safe-area-inset-bottom);gap:0;justify-content:space-between}
+.nav-button{flex:1 0 auto;flex-direction:column;justify-content:center;gap:var(--space-05);font-size:var(--mobile-navigation-label)}
+.brand-product{font-size:var(--text-l);line-height:var(--line-m)}
+.bia-brand span{font-size:var(--text-s)}
+.section-head{grid-template-columns:minmax(0,1fr);padding:var(--space-2)}
+.section-head>.report-slot{justify-self:start}
+}
+@media(max-width:420px){.brand,.bia-brand{gap:var(--space-1)}.topbar .bbva-logo{width:var(--space-8)}.bia-brand img{width:var(--space-3)}.brand-product{font-size:var(--text-m);white-space:normal}.bia-brand span{display:none}.nav-button{padding-inline:var(--space-05)}}
+</style>

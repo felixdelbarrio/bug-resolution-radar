@@ -113,8 +113,15 @@ Servir como mapa operativo del repositorio para onboarding y mantenimiento sin a
 - `frontend/src/lib/semanticColors.ts`
   - Contrato de colores semánticos compartido con backend.
 
+- `frontend/src/styles/design-system.css`
+  - Fuente canónica del diseño Market Pulse para desktop y WebApp; se sincroniza
+    con `apps-script/DesignSystem.html` mediante `scripts/sync_market_design.mjs`.
+
 - `frontend/src/styles/app.css`
-  - Tema visual, layout responsive y reglas CSS de la SPA.
+  - Fuentes y estilos de las vistas específicas del escritorio.
+
+- `frontend/src/lib/radarFilters.js`
+  - Componente de filtros compartido, sincronizado con `apps-script/RadarFilters.html`.
 
 ## GPC Package Map
 

@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { router } from "./app/router";
+import "./styles/design-system.css";
 import "./styles/app.css";
 
 const queryClient = new QueryClient({

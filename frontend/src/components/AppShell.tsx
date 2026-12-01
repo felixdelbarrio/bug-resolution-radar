@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   keepPreviousData,
   useMutation,
@@ -12,11 +12,13 @@ import {
   normalizeSettingsPayload,
   putJson,
   type BootstrapPayload,
+  type IntelligencePayload,
   type SettingsPayload,
   type WorkspaceData
 } from "../lib/api";
 import { cn } from "../lib/cn";
-import { CorporateLockup } from "./CorporateLockup";
+import { DashboardFilters, type FilterField } from "./DashboardFilters";
+import "../lib/marketAssets.js";
 
 const dashboardTabs = [
   ["overview", "Resumen"],
@@ -34,53 +36,8 @@ export type ShellContextValue = {
   workspaceRefreshing: boolean;
   dashboardState: ReturnType<typeof useDashboardParams>;
   themeMode: "light" | "dark";
+  setInsightFilterData: (data: IntelligencePayload | undefined) => void;
 };
-
-type ThemeContract = NonNullable<BootstrapPayload["designTokens"]>["theme"];
-
-function applyThemeContract(
-  contract: ThemeContract | undefined,
-  themeMode: "light" | "dark"
-) {
-  if (!contract) {
-    return;
-  }
-  const root = document.documentElement;
-  const knownKeys = new Set([
-    ...Object.keys(contract.light ?? {}),
-    ...Object.keys(contract.dark ?? {})
-  ]);
-  for (const tokenName of knownKeys) {
-    root.style.removeProperty(tokenName);
-  }
-  const selected = contract[themeMode] ?? {};
-  for (const [tokenName, tokenValue] of Object.entries(selected)) {
-    root.style.setProperty(tokenName, String(tokenValue));
-  }
-}
-
-function WorkspaceContactCenter({ disabled, contactCenter, onChange }: {
-  disabled: boolean;
-  contactCenter: "PYME" | "BEI";
-  onChange: (value: "PYME" | "BEI") => void;
-}) {
-  return (
-    <div className="workspace-contact-center-field">
-      <label className="field-label" htmlFor="workspace-contact-center">
-        Contact center
-      </label>
-      <select
-        id="workspace-contact-center"
-        value={contactCenter}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value === "BEI" ? "BEI" : "PYME")}
-      >
-        <option value="PYME">PYME</option>
-        <option value="BEI">BEI</option>
-      </select>
-    </div>
-  );
-}
 
 export function AppShell() {
   const queryClient = useQueryClient();
@@ -89,19 +46,22 @@ export function AppShell() {
   const dashboardState = useDashboardParams("overview");
   const defaultsBootstrapped = useRef(false);
   const [themeMode, setThemeMode] = useState<"light" | "dark">("light");
+  const [insightFilterData, setInsightFilterData] = useState<IntelligencePayload>();
 
   const bootstrap = useQuery({
     queryKey: [
       "bootstrap-shell",
       dashboardState.params.country,
       dashboardState.params.sourceId,
-      dashboardState.params.scopeMode
+      dashboardState.params.scopeMode,
+      dashboardState.params.contactCenter
     ],
     queryFn: () =>
       fetchJson<BootstrapPayload>("/api/bootstrap", {
         country: dashboardState.params.country,
         sourceId: dashboardState.params.sourceId,
-        scopeMode: dashboardState.params.scopeMode
+        scopeMode: dashboardState.params.scopeMode,
+        contactCenter: dashboardState.params.contactCenter
       }),
     staleTime: 45_000,
     gcTime: 300_000,
@@ -117,7 +77,6 @@ export function AppShell() {
   const isReports = location.pathname === "/reports";
   const isIngest = location.pathname === "/ingest";
   const isSettings = location.pathname === "/settings";
-  const reportMode = new URLSearchParams(location.search).get("reportMode") ?? "executive";
   const heroTitle = bootstrap.data?.appTitle?.trim() || "Cuadro de mando de incidencias";
 
   const persistTheme = useMutation({
@@ -151,8 +110,7 @@ export function AppShell() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = themeMode;
-    applyThemeContract(bootstrap.data?.designTokens?.theme, themeMode);
-  }, [bootstrap.data?.designTokens?.theme, themeMode]);
+  }, [themeMode]);
 
   useEffect(() => {
     document.title = heroTitle;
@@ -175,27 +133,27 @@ export function AppShell() {
     }
     if (
       !defaultsBootstrapped.current &&
-      dashboardState.params.status.length === 0 &&
+      !new URLSearchParams(location.search).has("status") &&
       bootstrap.data.defaultFilters.status.length > 0
     ) {
       patch.status = bootstrap.data.defaultFilters.status;
     }
     if (
       !defaultsBootstrapped.current &&
-      dashboardState.params.priority.length === 0 &&
+      !new URLSearchParams(location.search).has("priority") &&
       bootstrap.data.defaultFilters.priority.length > 0
     ) {
       patch.priority = bootstrap.data.defaultFilters.priority;
     }
     if (
       !defaultsBootstrapped.current &&
-      dashboardState.params.assignee.length === 0 &&
+      !new URLSearchParams(location.search).has("assignee") &&
       bootstrap.data.defaultFilters.assignee.length > 0
     ) {
       patch.assignee = bootstrap.data.defaultFilters.assignee;
     }
+    defaultsBootstrapped.current = true;
     if (Object.keys(patch).length > 0) {
-      defaultsBootstrapped.current = true;
       dashboardState.update(patch);
     }
   }, [
@@ -224,13 +182,9 @@ export function AppShell() {
   function handleScopeChange(patch: Record<string, string>) {
     dashboardState.update({
       ...patch,
-      ...(patch.country && patch.country !== dashboardState.params.country ? { contactCenter: "PYME" as const } : {}),
+      ...(patch.country && !bootstrap.data?.contactCenterEnabledCountries.includes(patch.country) ? { contactCenter: "PYME" as const } : {}),
       issuePage: "1",
-      notesIssueKey: "",
-      status: [],
-      priority: [],
-      assignee: [],
-      functionality: []
+      notesIssueKey: ""
     });
   }
 
@@ -240,257 +194,140 @@ export function AppShell() {
     persistTheme.mutate(nextTheme);
   }
 
-  const rollupPreview = useMemo(() => {
-    if (!workspace?.hasCountryRollup) {
-      return "";
-    }
-    const labels = workspace.sources
-      .filter((source) => workspace.countryRollupSourceIds.includes(source.source_id))
-      .map((source) => `${source.alias} · ${String(source.source_type || "").toUpperCase()}`);
-    return labels.join(" · ");
-  }, [workspace]);
-
   const countryOptions = workspace?.countries ?? [];
   const sourceOptions = workspace?.sources ?? [];
-  const isCountryRollupActive =
-    Boolean(workspace?.hasCountryRollup) && (workspace?.scopeMode ?? "source") === "country";
-  const selectedCountryValue =
-    countryOptions.some((country) => country.country === dashboardState.params.country)
-      ? dashboardState.params.country
-      : (workspace?.selectedCountry ?? "");
-  const contactCenterEnabled = Boolean(
-    bootstrap.data?.contactCenterEnabledCountries?.includes(selectedCountryValue)
-  );
-  const selectedSourceValue =
-    dashboardState.params.sourceId === ""
-      ? ""
-      : sourceOptions.some((source) => source.source_id === dashboardState.params.sourceId)
-        ? dashboardState.params.sourceId
-        : (workspace?.selectedSourceId ?? "");
-  const sourceSelectDisabled =
-    workspaceLoading ||
-    workspaceRefreshing ||
-    !workspace?.selectedCountry ||
-    sourceOptions.length === 0;
+  const selectedCountryValue = workspace?.selectedCountry ?? "";
+  const contactCenterEnabled = Boolean(bootstrap.data?.contactCenterEnabledCountries?.includes(selectedCountryValue));
+  const isCountryRollupActive = Boolean(workspace?.hasCountryRollup) && workspace?.scopeMode === "country";
+  const params = dashboardState.params;
+  const dataFiltersEnabled = isDashboard && params.panel !== "notes";
+  const filterWorkspace = useQuery({
+    queryKey: ["dashboard-filter-workspace", params.country, params.sourceId, params.scopeMode, params.contactCenter],
+    queryFn: () => fetchJson<WorkspaceData>("/api/workspace", {
+      country: params.country, sourceId: params.sourceId, scopeMode: params.scopeMode, contactCenter: params.contactCenter
+    }),
+    enabled: dataFiltersEnabled && Boolean(params.country) && !workspaceRefreshing,
+    staleTime: 45_000,
+    gcTime: 300_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false
+  });
+  const filterOptions = filterWorkspace.data?.filterOptions;
+  const choices = (values: string[]) => values.map(value => ({ value, label: value }));
+  const scopeOptions = [
+    ...(workspace?.hasCountryRollup ? [{ value: "country", label: "Vista agregada" }] : []),
+    ...sourceOptions.map(source => ({ value: `source:${source.source_id}`, label: `${source.alias} · ${String(source.source_type || "").toUpperCase()}` }))
+  ];
+  const selectedScope = isCountryRollupActive ? "country" : `source:${workspace?.selectedSourceId ?? ""}`;
+  const isInsights = isDashboard && params.panel === "insights";
+  const isTrends = isDashboard && params.panel === "trends";
+  const combo = isInsights ? insightFilterData?.functionality.combo : undefined;
+  const activeInsightTab = insightFilterData?.tabs.find(item => item.id === params.insightsTab)?.id ?? insightFilterData?.tabs[0]?.id ?? params.insightsTab;
+  const functionalityVisible = Boolean(combo && activeInsightTab === "functionality");
+  const trend = params.trendChart || bootstrap.data?.dashboardDefaults.defaultTrendChartId || "";
+  const fields: FilterField[] = [
+    { name: "scope", label: "Origen", options: scopeOptions, hidden: !scopeOptions.length },
+    { name: "contactCenter", label: "Contact center", options: choices(["PYME", "BEI"]), hidden: !contactCenterEnabled },
+    { name: "status", label: "Estado", multiple: true, options: choices(filterOptions?.status ?? []), hidden: !dataFiltersEnabled },
+    { name: "priority", label: "Priority", multiple: true, options: choices(filterOptions?.priority ?? []), hidden: !dataFiltersEnabled },
+    { name: "functionality", label: "Funcionalidad", multiple: true, options: choices(filterOptions?.functionality ?? []), hidden: !dataFiltersEnabled },
+    { name: "assignee", label: "Asignado", multiple: true, options: choices(filterOptions?.assignee ?? []), hidden: !dataFiltersEnabled },
+    { name: "issueLikeQuery", label: `Buscar similares por ${params.issueSortCol}`, input: "search", options: [], hidden: !dataFiltersEnabled },
+    { name: "quincenalScope", label: "Quincenal", options: choices(filterOptions?.quincenal ?? ["Todas"]), hidden: !dataFiltersEnabled },
+    { name: "trendChart", label: "Gráfico", options: (bootstrap.data?.chartsCatalog ?? []).map(item => ({ value: item.id, label: item.label })), hidden: !isTrends },
+    { name: "insightsTab", label: "Lectura", options: (insightFilterData?.tabs ?? []).map(item => ({ value: item.id, label: item.label })), hidden: !isInsights || !insightFilterData },
+    { name: "insightsViewMode", label: "Vista de funcionalidades", options: combo?.viewModeOptions ?? [], hidden: !functionalityVisible },
+    { name: "insightsStatus", label: "Estado de funcionalidades", multiple: true, options: choices(combo?.statusOptions ?? []), hidden: !functionalityVisible },
+    { name: "insightsPriority", label: "Prioridad de funcionalidades", multiple: true, options: choices(combo?.priorityOptions ?? []), hidden: !functionalityVisible },
+    { name: "insightsFunctionality", label: "Funcionalidades de la lectura", multiple: true, options: choices(combo?.functionalityOptions ?? []), hidden: !functionalityVisible }
+  ];
+  const applied = { scope: selectedScope, contactCenter: params.contactCenter, status: params.status, priority: params.priority,
+    functionality: params.functionality, assignee: params.assignee, issueLikeQuery: params.issueLikeQuery, quincenalScope: params.quincenalScope,
+    trendChart: trend, insightsTab: activeInsightTab, insightsViewMode: combo?.viewMode ?? params.insightsViewMode,
+    insightsStatus: combo?.selectedStatuses ?? params.insightsStatus, insightsPriority: combo?.selectedPriorities ?? params.insightsPriority,
+    insightsFunctionality: combo?.selectedFunctionalities ?? params.insightsFunctionality };
+  const all = { ...applied, contactCenter: "PYME", status: [], priority: [], functionality: [], assignee: [], issueLikeQuery: "", quincenalScope: "Todas", insightsStatus: [], insightsPriority: [], insightsFunctionality: [] };
+  const initial = { ...all, ...bootstrap.data?.defaultFilters, trendChart: bootstrap.data?.dashboardDefaults.defaultTrendChartId || trend, insightsTab: "evolution", insightsViewMode: "acumulada" };
+  function commitFilters(values: RadarFilterValues, action?: string) {
+    const scope = String(values.scope);
+    const countryRollup = scope === "country" && workspace?.hasCountryRollup;
+    const source = scope.startsWith("source:") ? scope.slice(7) : workspace?.selectedSourceId ?? "";
+    if (!countryRollup && !sourceOptions.some(option => option.source_id === source)) return;
+    const nextInsightMode = String(values.insightsViewMode);
+    const statusChanged = JSON.stringify(values.insightsStatus) !== JSON.stringify(applied.insightsStatus);
+    const manual = action === "restore" ? "" : action === "all" || statusChanged ? "1" : params.insightsStatusManual;
+    const insightPatch = isInsights ? {
+      insightsTab: String(values.insightsTab || params.insightsTab),
+      ...(functionalityVisible || action === "restore" || action === "all" ? {
+        insightsViewMode: nextInsightMode,
+        insightsStatus: manual ? values.insightsStatus as string[] : [],
+        insightsPriority: values.insightsPriority as string[],
+        insightsFunctionality: values.insightsFunctionality as string[], insightsStatusManual: manual
+      } : {})
+    } : {};
+    dashboardState.update({
+      ...insightPatch,
+      ...(isTrends ? { trendChart: String(values.trendChart || trend) } : {}),
+      scopeMode: countryRollup ? "country" : "source", sourceId: countryRollup ? workspace?.selectedSourceId ?? "" : source,
+      contactCenter: contactCenterEnabled && values.contactCenter === "BEI" ? "BEI" : "PYME",
+      ...(dataFiltersEnabled ? { status: values.status as string[], priority: values.priority as string[], functionality: values.functionality as string[], assignee: values.assignee as string[], issueLikeQuery: String(values.issueLikeQuery ?? ""), quincenalScope: String(values.quincenalScope) } : {}),
+      issuePage: "1", notesIssueKey: ""
+    });
+  }
+  const descriptions: Record<string, string> = {
+    overview: "Visión global de las incidencias, su estado y evolución.",
+    insights: "Lectura ejecutiva de la evolución, funcionalidades e incidencias.",
+    trends: "Evolución y distribución de las incidencias en el tiempo.",
+    issues: "Consulta y seguimiento del detalle de las incidencias.",
+    kanban: "Seguimiento de las incidencias por estado.",
+    notes: "Consulta y gestión de las notas de seguimiento.",
+    settings: "Preferencias y configuración del radar.",
+    reports: "Generación de informes del alcance seleccionado.",
+    import: "Carga y actualización de las fuentes de incidencias."
+  };
+  const active = isDashboard ? params.panel : isReports ? "reports" : isIngest ? "import" : "settings";
+  const title = dashboardTabs.find(([key]) => key === active)?.[1] ?? ({ settings: "Administración", reports: "Informes", import: "Ingesta" } as Record<string,string>)[active] ?? "Resumen";
+  const brand = window.RadarBrand;
+  const icon = (key: string) => brand.icons[key] ? <span className="icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: brand.icons[key] }} /> : <span className="icon" aria-hidden="true"><img src={`/brand/icons/${key === "kanban" ? "spherica-database" : key === "reports" ? "presentation" : key === "import" ? "spherica-down-cloud" : "digital-press"}.svg`} alt="" /></span>;
 
   return (
     <div className="app-shell">
-      <header className="bbva-hero">
-        <div className="bbva-hero-copy">
-          <CorporateLockup brand={bootstrap.data?.brand} className="corporate-lockup-hero" />
-          <h1 className="bbva-hero-title">{heroTitle}</h1>
-          <p className="bbva-hero-sub">Análisis y seguimiento de incidencias</p>
-        </div>
+      <header className="topbar">
+        <div className="brand"><span className="bbva-logo" role="img" aria-label="BBVA Banca de Empresas e Instituciones" /><span className="brand-product">{heroTitle}</span></div>
+        <div className="bia-brand"><img src={brand.bia} alt=""/><span>Banca Inteligente<br/>y Autónoma</span></div>
       </header>
-
-      <section
-        className={cn(
-          "workspace-scope-bar",
-          "surface-panel",
-          contactCenterEnabled && "has-contact-center",
-          workspaceRefreshing && "is-loading"
-        )}
-        aria-busy={workspaceRefreshing}
-      >
-        <div className="workspace-country-field">
-          <label className="field-label" htmlFor="workspace-country">
-            País
-          </label>
-          <select
-            id="workspace-country"
-            value={selectedCountryValue}
-            disabled={workspaceLoading || workspaceRefreshing || countryOptions.length === 0}
-            onChange={(event) =>
-              handleScopeChange({
-                country: event.target.value,
-                sourceId: "",
-                scopeMode: "source"
-              })
-            }
-          >
-            {countryOptions.length > 0 ? (
-              countryOptions.map((country) => (
-                <option key={country.country} value={country.country}>
-                  {country.country}
-                </option>
-              ))
-            ) : (
-              <option value="">{workspaceLoading ? "Cargando países..." : "Sin países"}</option>
-            )}
-          </select>
-        </div>
-
-        {contactCenterEnabled ? (
-          <WorkspaceContactCenter
-            contactCenter={dashboardState.params.contactCenter}
-            onChange={(contactCenter) => dashboardState.update({
-              contactCenter, issuePage: "1", notesIssueKey: "",
-              status: [], priority: [], assignee: [], functionality: [],
-              quincenalScope: "Todas", insightsStatus: [], insightsPriority: [],
-              insightsFunctionality: [], insightsStatusManual: ""
-            })}
-            disabled={workspaceLoading || workspaceRefreshing}
-          />
-        ) : null}
-
-        <div className="workspace-scope-detail">
-          <div className="workspace-rollup-slot">
-            {workspace?.hasCountryRollup ? (
-              <label className="checkbox-field">
-                <input
-                  type="checkbox"
-                  checked={(workspace?.scopeMode ?? "source") === "country"}
-                  disabled={workspaceRefreshing}
-                  onChange={(event) =>
-                    handleScopeChange({
-                      scopeMode: event.target.checked ? "country" : "source"
-                    })
-                  }
-                />
-                <span>Vista agregada</span>
-              </label>
-            ) : (
-              <div className="workspace-rollup-placeholder">
-                <span className="field-label">Vista agregada</span>
-                <small>No disponible en este alcance</small>
-              </div>
-            )}
+      <nav className="main-nav" aria-label="Secciones">
+        {dashboardTabs.map(([panel, label]) => (
+          <button key={panel} type="button" className={cn("nav-button", isDashboard && params.panel === panel && "active")} aria-current={isDashboard && params.panel === panel ? "page" : undefined} onClick={() => navigateWithParams("/dashboard", { panel })}>
+            {icon(panel)}<span>{label}</span>
+          </button>
+        ))}
+        <button id="admin-nav" type="button" className={cn("nav-button", isSettings && "active")} aria-current={isSettings ? "page" : undefined} onClick={() => navigateWithParams("/settings")}>
+          {icon("settings")}<span>Administración</span>
+        </button>
+      </nav>
+      <main>
+        <section className="section-head" aria-busy={workspaceRefreshing}>
+          <div><span className="section-kicker">Bug Resolution Radar</span><h2>{icon(active)} {title}</h2><p>{descriptions[active]}</p></div>
+          <div className="report-slot">
+            <button type="button" className="button report-action" title="Informes" onClick={() => navigateWithParams("/reports", { reportMode: isCountryRollupActive ? "period" : "executive" })}><img src="/brand/icons/presentation.svg" alt=""/>Informes</button>
+            <button type="button" className="button report-action" title="Ingesta" onClick={() => navigateWithParams("/ingest")}><img src="/brand/icons/spherica-down-cloud.svg" alt=""/>Ingesta</button>
+            <button type="button" className="button" aria-label={themeMode === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro"} onClick={handleThemeToggle}><img src={themeMode === "dark" ? "/brand/icons/sun.svg" : "/brand/icons/moon.svg"} alt=""/></button>
           </div>
-
-          <div className="workspace-source-slot">
-            {(workspace?.hasCountryRollup && (workspace?.scopeMode ?? "source") === "country") ? (
-              <p className="workspace-rollup-caption">
-                {rollupPreview ? `Agregado país activo: ${rollupPreview}` : "Agregado país activo"}
-              </p>
-            ) : (
-              <div className="workspace-source-field">
-                <label className="field-label" htmlFor="workspace-source">
-                  Origen
-                </label>
-                <select
-                  id="workspace-source"
-                  value={selectedSourceValue}
-                  disabled={sourceSelectDisabled}
-                  onChange={(event) =>
-                    handleScopeChange({
-                      sourceId: event.target.value
-                    })
-                  }
-                >
-                  {selectedSourceValue === "" ? (
-                    <option value="">
-                      {workspaceRefreshing ? "Actualizando orígenes..." : "Selecciona un origen"}
-                    </option>
-                  ) : null}
-                  {sourceOptions.length > 0 ? (
-                    sourceOptions.map((source) => (
-                      <option key={source.source_id} value={source.source_id}>
-                        {source.alias} · {String(source.source_type || "").toUpperCase()}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="">
-                      {workspaceLoading ? "Cargando orígenes..." : "Sin origen disponible"}
-                    </option>
-                  )}
-                </select>
-              </div>
-            )}
-          </div>
-
-          <div className="workspace-scope-status">
-            {workspaceRefreshing ? (
-              <span className="workspace-loading-pill">Actualizando alcance…</span>
-            ) : null}
-          </div>
+          {workspaceRefreshing && <p className="data-freshness" role="status">Actualizando alcance…</p>}
+          {dataFiltersEnabled && filterWorkspace.isError && <p role="alert">No se pudieron cargar las opciones de filtro. <button className="button" type="button" onClick={() => void filterWorkspace.refetch()}>Reintentar</button></p>}
+          {scopeOptions.length > 0 && <DashboardFilters fields={fields} applied={applied} initial={initial} all={all} onChange={commitFilters} alwaysChips={["scope", "contactCenter", "trendChart", "insightsTab", "insightsViewMode"]} disabled={workspaceLoading || workspaceRefreshing || (dataFiltersEnabled && !filterWorkspace.isSuccess)} />}
+        </section>
+        <div className="geography-tabs" role="group" aria-label="Geografías">
+          {countryOptions.map(country => {
+            const flag = window.RadarBrandCountry(country.country);
+            return <button key={country.country} type="button" className="geography-tab" aria-pressed={selectedCountryValue === country.country} disabled={workspaceLoading || workspaceRefreshing} onClick={() => handleScopeChange({ country: country.country, sourceId: "", scopeMode: "source" })}>{flag && <img className="radar-flag" src={flag} alt=""/>}{country.country}</button>;
+          })}
         </div>
-      </section>
-
-      <section className="workspace-nav-bar surface-panel">
-        <nav className="workspace-nav-tabs" aria-label="Navegación principal del radar">
-          {dashboardTabs.map(([panel, label]) => (
-            <button
-              key={panel}
-              type="button"
-              className={cn(
-                "workspace-tab",
-                isDashboard && dashboardState.params.panel === panel && "workspace-tab-active"
-              )}
-              onClick={() => navigateWithParams("/dashboard", { panel })}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-
-        <div className="workspace-nav-actions">
-          <button
-            type="button"
-            className={cn(
-              "workspace-action",
-              isReports && "workspace-action-active"
-            )}
-            title="Informes"
-            aria-label="Informes"
-            onClick={() =>
-              navigateWithParams("/reports", {
-                reportMode: isCountryRollupActive ? "period" : "executive"
-              })
-            }
-          >
-            <img src="/brand/icons/presentation.svg" alt="" />
-          </button>
-          <button
-            type="button"
-            className={cn("workspace-action", isIngest && "workspace-action-active")}
-            title="Ingesta"
-            aria-label="Ingesta"
-            onClick={() => navigateWithParams("/ingest")}
-          >
-            <img src="/brand/icons/spherica-down-cloud.svg" alt="" />
-          </button>
-          <button
-            type="button"
-            className="workspace-action"
-            title={themeMode === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
-            aria-label={themeMode === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
-            onClick={handleThemeToggle}
-          >
-            <img
-              src={themeMode === "dark" ? "/brand/icons/sun.svg" : "/brand/icons/moon.svg"}
-              alt=""
-            />
-          </button>
-          <button
-            type="button"
-            className={cn("workspace-action", isSettings && "workspace-action-active")}
-            title="Configuración"
-            aria-label="Configuración"
-            onClick={() => navigateWithParams("/settings")}
-          >
-            <img src="/brand/icons/spherica-simulator.svg" alt="" />
-          </button>
-        </div>
-      </section>
-
-      <main className="workspace-content">
-        {bootstrap.isError ? (
-          <section className="inline-notice inline-notice-error" role="alert">
-            <p>No se pudieron cargar los países y datos: {bootstrap.error.message}</p>
-            <button className="secondary-button" type="button" onClick={() => void bootstrap.refetch()}>Reintentar</button>
-          </section>
-        ) : null}
-        <Outlet
-          context={{
-            bootstrap: bootstrap.data,
-            workspace,
-            workspaceLoading,
-            workspaceRefreshing,
-            dashboardState,
-            themeMode
-          } satisfies ShellContextValue}
-        />
+        {bootstrap.isError ? <section className="inline-notice inline-notice-error" role="alert"><p>No se pudieron cargar los países y datos: {bootstrap.error.message}</p><button className="secondary-button" type="button" onClick={() => void bootstrap.refetch()}>Reintentar</button></section> : null}
+        <Outlet context={{ bootstrap: bootstrap.data, workspace, workspaceLoading, workspaceRefreshing, dashboardState, themeMode, setInsightFilterData } satisfies ShellContextValue} />
       </main>
+      <footer className="footer"><span><strong>Bug Resolution Radar</strong> · BBVA Banca de Empresas e Instituciones · Análisis y seguimiento de incidencias</span><span>Aplicación local</span></footer>
     </div>
   );
 }
