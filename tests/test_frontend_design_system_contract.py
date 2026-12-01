@@ -229,7 +229,7 @@ def test_desktop_aggregate_filter_commits_country_scope_without_an_origin_select
     adapter = _frontend_file("components/DashboardFilters.tsx")
     assert 'name: "scopeMode", label: "Vista"' in shell
     assert 'name: "scope", label: "Origen"' in shell
-    assert 'hidden: !workspace?.hasCountryRollup' in shell
+    assert "hidden: !workspace?.hasCountryRollup" in shell
     assert 'excludeWhen={{ scope: values => values.scopeMode === "country" }}' in shell
     assert "excludeWhen: latest.current.excludeWhen" in adapter
     script = (
