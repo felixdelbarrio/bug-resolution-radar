@@ -150,6 +150,7 @@ function getSharedBootstrap(token) {
         scopeKey: scope.scopeKey,
         scopeLabel: scope.scopeLabel,
         country: scope.country,
+        scopeMode: scope.scopeMode,
         sourceIds: scope.sourceIds,
         dataVersion: scope.dataVersion,
         snapshotId: context.record.snapshot_id,

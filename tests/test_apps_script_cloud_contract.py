@@ -593,12 +593,71 @@ def test_webapp_version_is_explicit_and_registered_automatically() -> None:
 
 def test_origin_picker_is_restricted_to_authorized_country_scopes() -> None:
     app = _source("App.html")
-    sync = _function_body(app, "syncScope")
-    commit = _function_body(app, "commitFilters")
-    assert "$('workspaceSourceField').hidden = !isAdmin() || isShared() || !related.length" in sync
-    assert "const related = countryScopes(active.country)" in sync
-    assert "isAdmin() && !isShared() && countryScopes(active.country).find" in commit
-    assert "item.scopeKey === values.scope" in commit
+    script = ""
+    for name, args in [
+        ("countryScopes", "country"),
+        ("aggregateScope", "scopes"),
+        ("filterValues", ""),
+        ("initialFilterValues", ""),
+        ("commitFilters", "values, action"),
+    ]:
+        prefix = "async " if name == "commitFilters" else ""
+        script += f"{prefix}function {name}({args}) {{" + _function_body(app, name) + "}\n"
+    script += r"""
+const assert = require('node:assert/strict');
+const scopes = [
+  {country: 'Argentina', scopeKey: 'ar::*', scopeMode: 'country', contactCenterEnabled: true},
+  {country: 'Argentina', scopeKey: 'ar::core', scopeMode: 'source', contactCenterEnabled: true},
+  {country: 'Argentina', scopeKey: 'ar::senda', scopeMode: 'source', contactCenterEnabled: true},
+  // The key of a one-source aggregate is not suffixed with ::*.
+  {country: 'España', scopeKey: 'es::core', scopeMode: 'country'},
+  {country: 'México', scopeKey: 'mx::core', scopeMode: 'source'}
+];
+const state = {scopeKey: 'ar::senda', bootstrap: {scopes, initialState: {}},
+  contactCenter: 'BEI', navigationEpoch: 0, page: 4, trendChart: '', insightsId: ''};
+let admin = true, shared = false;
+const isAdmin = () => admin, isShared = () => shared;
+const currentScope = () => scopes.find(scope => scope.scopeKey === state.scopeKey);
+const $ = () => ({options: []});
+const trackEvent = () => {};
+const refreshScopeSelection = async epoch => assert.equal(epoch, state.navigationEpoch);
+(async () => {
+  assert.equal(aggregateScope(countryScopes('España')).scopeKey, 'es::core');
+  // The country mode is authoritative even when a different origin was submitted.
+  await commitFilters({...filterValues(), scopeMode: 'country', scope: 'mx::core'});
+  assert.equal(state.scopeKey, 'ar::*');
+  assert.equal(state.contactCenter, 'BEI');
+  assert.equal(state.page, 1);
+  assert.equal(filterValues().scopeMode, 'country');
+  assert.equal(initialFilterValues().scopeMode, 'source');
+  await commitFilters({...filterValues(), scopeMode: 'source', scope: 'mx::core'});
+  assert.equal(state.scopeKey, 'ar::*');
+  await commitFilters({...filterValues(), scopeMode: 'source', scope: 'ar::*'});
+  assert.equal(state.scopeKey, 'ar::*');
+  await commitFilters({...filterValues(), scopeMode: 'source', scope: 'ar::senda'});
+  assert.equal(state.scopeKey, 'ar::senda');
+  // An aggregate cannot be created for a country without one.
+  state.scopeKey = 'mx::core';
+  await commitFilters({...filterValues(), scopeMode: 'country'});
+  assert.equal(state.scopeKey, 'mx::core');
+  state.scopeKey = 'es::core';
+  assert.equal(initialFilterValues().scopeMode, 'country');
+  await commitFilters({...filterValues(), scopeMode: 'source', scope: 'es::core'});
+  assert.equal(state.scopeKey, 'es::core');
+  // Neither viewer nor shared link may switch an authorized scope.
+  state.scopeKey = 'ar::*'; admin = false;
+  assert.equal(initialFilterValues().scopeMode, 'country');
+  await commitFilters({...filterValues(), scopeMode: 'source', scope: 'ar::core'});
+  assert.equal(state.scopeKey, 'ar::*');
+  admin = true; shared = true;
+  await commitFilters({...filterValues(), scopeMode: 'source', scope: 'ar::core'});
+  assert.equal(state.scopeKey, 'ar::*');
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    result = subprocess.run(
+        ["node", "-"], input=script, text=True, capture_output=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_dashboard_cache_loads_variants_on_demand_without_eager_bundle_rpc() -> None:
@@ -676,7 +735,9 @@ def test_domain_access_and_configuration_are_separated_by_role() -> None:
     assert reports_button is not None
     assert "admin-only" not in reports_button.group(1).split()
     assert 'class="nav-button admin-only" data-route="settings"' in index
-    assert "!isAdmin() || isShared()" in _function_body(_source("App.html"), "syncScope")
+    assert "const canSwitchScope = isAdmin() && !isShared();" in _function_body(
+        _source("App.html"), "syncScope"
+    )
     viewer_manifest = _function_body(main, "_viewerWorkspaceManifest_")
     assert "latestByCountry" in viewer_manifest
     workspace_manifest = _function_body(
@@ -982,7 +1043,8 @@ function _snapshotRecordById_(id) { reads.push(id); return { id: id }; }
 function _snapshotReportRecords_() { return []; }
 function _snapshotHeader_(record) {
   if (record.id === 'missing') throw new Error('missing');
-  return { semantics: record.id === 'ar-new' ? { contactCenterEnabled: true, contactCenterMaterialized: true } :
+  return { scope: {scopeMode: record.id === 'ar-new' ? 'country' : 'source'},
+    semantics: record.id === 'ar-new' ? { contactCenterEnabled: true, contactCenterMaterialized: true } :
     record.id === 'mx-new' ? { contactCenterEnabled: false } :
     record.id === 'es-old' ? {} : { contactCenterEnabled: 'true' } };
 }
@@ -994,12 +1056,14 @@ const manifest = { scopes: [
   { scopeKey: 'co::new', country: 'Colombia', snapshotId: 'missing', activatedAt: '2026-02-01' },
   { scopeKey: 'pe::new', country: 'Perú', snapshotId: 'invalid', activatedAt: '2026-02-01' }
 ], sources: [] };
-console.log(JSON.stringify({ countries: _contactCenterEnabledCountries_(manifest), reads: reads }));
+console.log(JSON.stringify({ countries: _contactCenterEnabledCountries_(manifest), reads: reads,
+  modes: manifest.scopes.map(scope => scope.scopeMode || null) }));
 """
     )
     result = subprocess.run(["node", "-"], input=script, text=True, capture_output=True, check=True)
     response = json.loads(result.stdout)
     assert response["countries"] == ["Argentina"]
+    assert response["modes"] == ["source", "country", "source", "source", None, "source"]
     assert sorted(response["reads"]) == [
         "ar-new",
         "ar-old",
@@ -1057,15 +1121,15 @@ const window = { RadarBrandCountry: () => "" };
 const syncViewFilters = () => {};
 const state = { contactCenter: 'PYME', contactCenterCountry: '', scopeKey: 'ar::*',
   bootstrap: { contactCenterEnabledCountries: ['Argentina'], scopes: [
-    {country: 'Argentina', scopeKey: 'ar::*', scopeLabel: 'Argentina agregado', contactCenterEnabled: true},
-    {country: 'Argentina', scopeKey: 'ar::core', scopeLabel: 'Argentina Core', contactCenterEnabled: true},
-    {country: 'España', scopeKey: 'es::*', scopeLabel: 'España agregado'}
+    {country: 'Argentina', scopeKey: 'ar::*', scopeMode: 'country', scopeLabel: 'Argentina agregado', contactCenterEnabled: true},
+    {country: 'Argentina', scopeKey: 'ar::core', scopeMode: 'source', scopeLabel: 'Argentina Core', contactCenterEnabled: true},
+    {country: 'España', scopeKey: 'es::*', scopeMode: 'country', scopeLabel: 'España agregado'}
   ] } };
 const isAdmin = () => true;
 const isShared = () => false;
 const currentScope = () => state.bootstrap.scopes.find(s => s.scopeKey === state.scopeKey);
 const countryScopes = country => state.bootstrap.scopes.filter(s => s.country === country);
-const aggregateScope = scopes => scopes.find(s => s.scopeKey.endsWith('::*')) || null;
+const aggregateScope = scopes => scopes.find(s => s.scopeMode === 'country') || null;
 const assert = (test, name) => { if (!test) throw Error(name); };
 """
     script += "\nfunction syncScope() {" + _function_body(app, "syncScope") + "}\n"
@@ -1073,7 +1137,9 @@ const assert = (test, name) => { if (!test) throw Error(name); };
 syncScope();
 assert(!$('workspaceContactCenterField').hidden, 'Argentina visible');
 assert($('workspaceContactCenter').value === 'PYME', 'default PYME');
-assert(!$('workspaceSourceField').hidden, 'authorized origin visible');
+assert(!$('workspaceSourceField').hidden, 'authorized origin field exists');
+assert($('workspaceScopeMode').value === 'country', 'aggregate mode selected');
+assert(!$('workspaceSource').innerHTML.includes('ar::*'), 'aggregate is not an origin');
 state.contactCenter = 'BEI';
 state.scopeKey = 'ar::core';
 syncScope();
@@ -1082,6 +1148,8 @@ assert(!$('workspaceSourceField').hidden, 'authorized origin stays visible');
 state.scopeKey = 'es::*';
 syncScope();
 assert($('workspaceContactCenterField').hidden, 'Spain hidden');
+assert($('workspaceScopeMode').disabled, 'aggregate-only country cannot switch mode');
+assert($('workspaceSourceField').hidden, 'no individual origin published');
 state.scopeKey = 'ar::*';
 syncScope();
 assert($('workspaceContactCenter').value === 'PYME', 'reset on return');

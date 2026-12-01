@@ -34,6 +34,7 @@ export type ShellContextValue = {
   workspace?: WorkspaceData;
   workspaceLoading: boolean;
   workspaceRefreshing: boolean;
+  workspaceReady: boolean;
   dashboardState: ReturnType<typeof useDashboardParams>;
   themeMode: "light" | "dark";
   setInsightFilterData: (data: IntelligencePayload | undefined) => void;
@@ -200,6 +201,9 @@ export function AppShell() {
   const contactCenterEnabled = Boolean(bootstrap.data?.contactCenterEnabledCountries?.includes(selectedCountryValue));
   const isCountryRollupActive = Boolean(workspace?.hasCountryRollup) && workspace?.scopeMode === "country";
   const params = dashboardState.params;
+  const workspaceReady = Boolean(workspace?.selectedCountry && workspace.selectedSourceId) &&
+    workspace?.selectedCountry === params.country && workspace?.selectedSourceId === params.sourceId &&
+    workspace?.scopeMode === params.scopeMode && !workspaceRefreshing && !bootstrap.isError && !bootstrap.isPlaceholderData;
   const dataFiltersEnabled = isDashboard && params.panel !== "notes";
   const filterWorkspace = useQuery({
     queryKey: ["dashboard-filter-workspace", params.country, params.sourceId, params.scopeMode, params.contactCenter],
@@ -214,11 +218,8 @@ export function AppShell() {
   });
   const filterOptions = filterWorkspace.data?.filterOptions;
   const choices = (values: string[]) => values.map(value => ({ value, label: value }));
-  const scopeOptions = [
-    ...(workspace?.hasCountryRollup ? [{ value: "country", label: "Vista agregada" }] : []),
-    ...sourceOptions.map(source => ({ value: `source:${source.source_id}`, label: `${source.alias} · ${String(source.source_type || "").toUpperCase()}` }))
-  ];
-  const selectedScope = isCountryRollupActive ? "country" : `source:${workspace?.selectedSourceId ?? ""}`;
+  const scopeOptions = sourceOptions.map(source => ({ value: source.source_id, label: `${source.alias} · ${String(source.source_type || "").toUpperCase()}` }));
+  const selectedScope = workspace?.selectedSourceId ?? "";
   const isInsights = isDashboard && params.panel === "insights";
   const isTrends = isDashboard && params.panel === "trends";
   const combo = isInsights ? insightFilterData?.functionality.combo : undefined;
@@ -226,6 +227,7 @@ export function AppShell() {
   const functionalityVisible = Boolean(combo && activeInsightTab === "functionality");
   const trend = params.trendChart || bootstrap.data?.dashboardDefaults.defaultTrendChartId || "";
   const fields: FilterField[] = [
+    { name: "scopeMode", label: "Vista", options: [{ value: "source", label: "Por origen" }, { value: "country", label: "Agregada" }], hidden: !workspace?.hasCountryRollup },
     { name: "scope", label: "Origen", options: scopeOptions, hidden: !scopeOptions.length },
     { name: "contactCenter", label: "Contact center", options: choices(["PYME", "BEI"]), hidden: !contactCenterEnabled },
     { name: "status", label: "Estado", multiple: true, options: choices(filterOptions?.status ?? []), hidden: !dataFiltersEnabled },
@@ -241,18 +243,18 @@ export function AppShell() {
     { name: "insightsPriority", label: "Prioridad de funcionalidades", multiple: true, options: choices(combo?.priorityOptions ?? []), hidden: !functionalityVisible },
     { name: "insightsFunctionality", label: "Funcionalidades de la lectura", multiple: true, options: choices(combo?.functionalityOptions ?? []), hidden: !functionalityVisible }
   ];
-  const applied = { scope: selectedScope, contactCenter: params.contactCenter, status: params.status, priority: params.priority,
+  const applied = { scopeMode: isCountryRollupActive ? "country" : "source", scope: selectedScope, contactCenter: params.contactCenter, status: params.status, priority: params.priority,
     functionality: params.functionality, assignee: params.assignee, issueLikeQuery: params.issueLikeQuery, quincenalScope: params.quincenalScope,
     trendChart: trend, insightsTab: activeInsightTab, insightsViewMode: combo?.viewMode ?? params.insightsViewMode,
     insightsStatus: combo?.selectedStatuses ?? params.insightsStatus, insightsPriority: combo?.selectedPriorities ?? params.insightsPriority,
     insightsFunctionality: combo?.selectedFunctionalities ?? params.insightsFunctionality };
-  const all = { ...applied, contactCenter: "PYME", status: [], priority: [], functionality: [], assignee: [], issueLikeQuery: "", quincenalScope: "Todas", insightsStatus: [], insightsPriority: [], insightsFunctionality: [] };
+  const all = { ...applied, scopeMode: "source", contactCenter: "PYME", status: [], priority: [], functionality: [], assignee: [], issueLikeQuery: "", quincenalScope: "Todas", insightsStatus: [], insightsPriority: [], insightsFunctionality: [] };
   const initial = { ...all, ...bootstrap.data?.defaultFilters, trendChart: bootstrap.data?.dashboardDefaults.defaultTrendChartId || trend, insightsTab: "evolution", insightsViewMode: "acumulada" };
   function commitFilters(values: RadarFilterValues, action?: string) {
-    const scope = String(values.scope);
-    const countryRollup = scope === "country" && workspace?.hasCountryRollup;
-    const source = scope.startsWith("source:") ? scope.slice(7) : workspace?.selectedSourceId ?? "";
-    if (!countryRollup && !sourceOptions.some(option => option.source_id === source)) return;
+    if (!workspaceReady) return;
+    const countryRollup = values.scopeMode === "country" && workspace?.hasCountryRollup;
+    const source = countryRollup ? selectedScope : String(values.scope);
+    if (!sourceOptions.some(option => option.source_id === source)) return;
     const nextInsightMode = String(values.insightsViewMode);
     const statusChanged = JSON.stringify(values.insightsStatus) !== JSON.stringify(applied.insightsStatus);
     const manual = action === "restore" ? "" : action === "all" || statusChanged ? "1" : params.insightsStatusManual;
@@ -268,7 +270,7 @@ export function AppShell() {
     dashboardState.update({
       ...insightPatch,
       ...(isTrends ? { trendChart: String(values.trendChart || trend) } : {}),
-      scopeMode: countryRollup ? "country" : "source", sourceId: countryRollup ? workspace?.selectedSourceId ?? "" : source,
+      scopeMode: countryRollup ? "country" : "source", sourceId: source,
       contactCenter: contactCenterEnabled && values.contactCenter === "BEI" ? "BEI" : "PYME",
       ...(dataFiltersEnabled ? { status: values.status as string[], priority: values.priority as string[], functionality: values.functionality as string[], assignee: values.assignee as string[], issueLikeQuery: String(values.issueLikeQuery ?? ""), quincenalScope: String(values.quincenalScope) } : {}),
       issuePage: "1", notesIssueKey: ""
@@ -316,16 +318,16 @@ export function AppShell() {
           </div>
           {workspaceRefreshing && <p className="data-freshness" role="status">Actualizando alcance…</p>}
           {dataFiltersEnabled && filterWorkspace.isError && <p role="alert">No se pudieron cargar las opciones de filtro. <button className="button" type="button" onClick={() => void filterWorkspace.refetch()}>Reintentar</button></p>}
-          {scopeOptions.length > 0 && <DashboardFilters fields={fields} applied={applied} initial={initial} all={all} onChange={commitFilters} alwaysChips={["scope", "contactCenter", "trendChart", "insightsTab", "insightsViewMode"]} disabled={workspaceLoading || workspaceRefreshing || (dataFiltersEnabled && !filterWorkspace.isSuccess)} />}
+          {scopeOptions.length > 0 && <DashboardFilters fields={fields} applied={applied} initial={initial} all={all} onChange={commitFilters} alwaysChips={["scopeMode", "scope", "contactCenter", "trendChart", "insightsTab", "insightsViewMode"]} excludeWhen={{ scope: values => values.scopeMode === "country" }} disabled={!workspaceReady || (dataFiltersEnabled && !filterWorkspace.isSuccess)} />}
         </section>
         <div className="geography-tabs" role="group" aria-label="Geografías">
           {countryOptions.map(country => {
             const flag = window.RadarBrandCountry(country.country);
-            return <button key={country.country} type="button" className="geography-tab" aria-pressed={selectedCountryValue === country.country} disabled={workspaceLoading || workspaceRefreshing} onClick={() => handleScopeChange({ country: country.country, sourceId: "", scopeMode: "source" })}>{flag && <img className="radar-flag" src={flag} alt=""/>}{country.country}</button>;
+            return <button key={country.country} type="button" className="geography-tab" aria-pressed={selectedCountryValue === country.country} disabled={workspaceLoading || workspaceRefreshing} onClick={() => { if (country.country !== selectedCountryValue) handleScopeChange({ country: country.country, sourceId: "", scopeMode: params.scopeMode }); }}>{flag && <img className="radar-flag" src={flag} alt=""/>}{country.country}</button>;
           })}
         </div>
         {bootstrap.isError ? <section className="inline-notice inline-notice-error" role="alert"><p>No se pudieron cargar los países y datos: {bootstrap.error.message}</p><button className="secondary-button" type="button" onClick={() => void bootstrap.refetch()}>Reintentar</button></section> : null}
-        <Outlet context={{ bootstrap: bootstrap.data, workspace, workspaceLoading, workspaceRefreshing, dashboardState, themeMode, setInsightFilterData } satisfies ShellContextValue} />
+        <Outlet context={{ bootstrap: bootstrap.data, workspace, workspaceLoading, workspaceRefreshing, workspaceReady, dashboardState, themeMode, setInsightFilterData } satisfies ShellContextValue} />
       </main>
       <footer className="footer"><span><strong>Bug Resolution Radar</strong> · BBVA Banca de Empresas e Instituciones · Análisis y seguimiento de incidencias</span><span>Aplicación local</span></footer>
     </div>

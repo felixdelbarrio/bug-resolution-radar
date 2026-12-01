@@ -109,6 +109,8 @@ const App = (() => {
     'workspaceCountry',
     'workspaceContactCenterField',
     'workspaceContactCenter',
+    'workspaceScopeModeField',
+    'workspaceScopeMode',
     'workspaceSourceField',
     'workspaceSource',
     'scopeFilters',
@@ -373,15 +375,20 @@ const App = (() => {
   }
 
   function aggregateScope(scopes) {
-    return scopes.find(scope => String(scope.scopeKey || '').endsWith('::*')) || null;
+    return scopes.find(scope => scope.scopeMode === 'country') || null;
   }
 
   function filterValues() {
-    return { scope: state.scopeKey, contactCenter: state.contactCenter, trendChart: state.trendChart, insightsId: state.insightsId };
+    const active = currentScope();
+    const sources = active ? countryScopes(active.country).filter(scope => scope.scopeMode === 'source') : [];
+    const source = active && active.scopeMode === 'source' ? active : sources[0];
+    return { scopeMode: active && active.scopeMode || '', scope: source ? source.scopeKey : '', contactCenter: state.contactCenter, trendChart: state.trendChart, insightsId: state.insightsId };
   }
   function initialFilterValues() {
-    // Scope cannot be cleared: the cloud serves only explicitly authorized snapshots.
-    return { ...filterValues(), contactCenter: isShared() ? (state.bootstrap.initialState.contactCenter || 'PYME') : 'PYME', trendChart: 'timeseries', insightsId: 'evolution' };
+    // A scope can only be cleared to a published, authorized individual source.
+    const values = filterValues();
+    const scopeMode = isAdmin() && !isShared() && values.scope ? 'source' : values.scopeMode;
+    return { ...values, scopeMode, contactCenter: isShared() ? (state.bootstrap.initialState.contactCenter || 'PYME') : 'PYME', trendChart: 'timeseries', insightsId: 'evolution' };
   }
   function syncFilterToolbar() {
     const visible = [...$('scopeFilters').querySelectorAll('.filter-field')].some(field => !field.hidden);
@@ -406,9 +413,13 @@ const App = (() => {
   async function commitFilters(values, action) {
     const active = currentScope();
     if (!active) return;
-    const scope = isAdmin() && !isShared() && countryScopes(active.country).find(item => item.scopeKey === values.scope);
-    if (scope) state.scopeKey = scope.scopeKey;
-    if (active.contactCenterEnabled === true) state.contactCenter = values.contactCenter === 'BEI' ? 'BEI' : 'PYME';
+    if (isAdmin() && !isShared()) {
+      const related = countryScopes(active.country);
+      const scope = values.scopeMode === 'country' ? aggregateScope(related) :
+        values.scopeMode === 'source' ? related.find(item => item.scopeMode === 'source' && item.scopeKey === values.scope) : null;
+      if (scope) state.scopeKey = scope.scopeKey;
+    }
+    if (currentScope().contactCenterEnabled === true) state.contactCenter = values.contactCenter === 'BEI' ? 'BEI' : 'PYME';
     const availableCharts = [...$('trendChart').options].map(option => option.value);
     const availableInsights = [...$('insightsSelection').options].map(option => option.value);
     if (availableCharts.includes(values.trendChart) && values.trendChart !== state.trendChart) {
@@ -441,9 +452,19 @@ const App = (() => {
     document.querySelectorAll('[data-contact-center-panel]').forEach(button => button.classList.toggle('hidden', !contactCenterEnabled));
     if (!contactCenterEnabled && ['kanban', 'notes'].includes(state.panel)) state.panel = 'overview';
     const related = countryScopes(active.country);
-    $('workspaceSourceField').hidden = !isAdmin() || isShared() || !related.length;
-    $('workspaceSource').innerHTML = related.map(scope => `<option value="${UI.escape(scope.scopeKey)}">${UI.escape(scope.scopeLabel)}</option>`).join('');
-    $('workspaceSource').value = state.scopeKey;
+    const aggregate = aggregateScope(related);
+    const sources = related.filter(scope => scope.scopeMode === 'source');
+    const canSwitchScope = isAdmin() && !isShared();
+    const modeKnown = active.scopeMode === 'country' || active.scopeMode === 'source';
+    $('workspaceScopeModeField').hidden = isShared() || !aggregate || !modeKnown;
+    const mode = $('workspaceScopeMode');
+    mode.innerHTML = (sources.length ? '<option value="source">Por origen</option>' : '') +
+      (aggregate ? '<option value="country">Agregada</option>' : '');
+    mode.value = active.scopeMode || '';
+    mode.disabled = !canSwitchScope || !aggregate || !sources.length;
+    $('workspaceSourceField').hidden = !canSwitchScope || !sources.length || !modeKnown;
+    $('workspaceSource').innerHTML = sources.map(scope => `<option value="${UI.escape(scope.scopeKey)}">${UI.escape(scope.scopeLabel)}</option>`).join('');
+    $('workspaceSource').value = active.scopeMode === 'source' ? state.scopeKey : (sources[0] || {}).scopeKey || '';
     const banner = $('sharedScopeBanner');
     banner.classList.toggle('hidden', !isShared());
     banner.textContent = isShared() ? `Vista compartida de solo lectura · ${active.scopeLabel || ''}` : '';
@@ -1723,10 +1744,11 @@ const App = (() => {
     });
     $('workspaceCountry').addEventListener('click', async event => {
       const button = event.target.closest('[data-country]');
-      if (!button || button.disabled || isShared()) return;
+      if (!button || button.disabled || isShared() || button.dataset.country === currentScope()?.country) return;
       const epoch = ++state.navigationEpoch;
       const scopes = countryScopes(button.dataset.country);
-      state.scopeKey = (aggregateScope(scopes) || scopes[0] || {}).scopeKey || '';
+      const preferred = scopes.find(scope => scope.scopeMode === currentScope()?.scopeMode);
+      state.scopeKey = (preferred || aggregateScope(scopes) || scopes[0] || {}).scopeKey || '';
       state.page = 1;
       await refreshScopeSelection(epoch);
     });
@@ -1736,7 +1758,8 @@ const App = (() => {
     });
     scopeFilters = window.RadarFilters.create($('scopeFilters'), {
       applied: filterValues, initial: initialFilterValues, all: initialFilterValues, commit: commitFilters,
-      alwaysChips: ['scope', 'contactCenter', 'trendChart', 'insightsId']
+      alwaysChips: ['scopeMode', 'scope', 'contactCenter', 'trendChart', 'insightsId'],
+      excludeWhen: { scope: values => values.scopeMode === 'country' }
     });
     // There is no unrestricted cloud snapshot; clearing scope must never imply access to all data.
     $('scopeFilters').querySelector('[data-all]').hidden = true;

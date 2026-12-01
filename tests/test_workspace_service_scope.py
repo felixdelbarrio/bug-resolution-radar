@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -76,3 +77,40 @@ def test_inferred_sources_preserve_first_metadata_and_canonical_deduplication() 
         {"country": "México", "source_id": "jira:mx", "alias": "First", "source_type": "jira"}
     ]
     assert result["España"][0]["alias"] == "Fallback"
+
+
+def test_aggregate_uses_configured_sources_and_ignores_individual_origin(tmp_path: Path) -> None:
+    settings = Settings(
+        DATA_PATH=str(tmp_path / "issues.json"),
+        JIRA_SOURCES_JSON=(
+            '[{"country":"México","alias":"Core","jql":"project = CORE"},'
+            '{"country":"México","alias":"BEX","jql":"project = BEX"},'
+            '{"country":"México","alias":"Other","jql":"project = OTHER"}]'
+        ),
+        COUNTRY_ROLLUP_SOURCES_JSON=(
+            '[{"country":"México","source_ids":["jira:mexico:core","jira:mexico:bex"]}]'
+        ),
+    )
+    frame = pd.DataFrame(
+        [
+            {"key": "MX-1", "country": "México", "source_id": "jira:mexico:core"},
+            {"key": "MX-2", "country": "México", "source_id": "jira:mexico:bex"},
+            {"key": "MX-3", "country": "México", "source_id": "jira:mexico:other"},
+            {"key": "ES-1", "country": "España", "source_id": "jira:espana:core"},
+        ]
+    )
+    for origin in ("", "jira:mexico:other", "jira:mexico:core"):
+        aggregate = apply_workspace_source_scope(
+            frame,
+            settings=settings,
+            selection=WorkspaceSelection(country="México", source_id=origin, scope_mode="country"),
+        )
+        assert aggregate["key"].tolist() == ["MX-1", "MX-2"]
+    individual = apply_workspace_source_scope(
+        frame,
+        settings=settings,
+        selection=WorkspaceSelection(
+            country="México", source_id="jira:mexico:other", scope_mode="source"
+        ),
+    )
+    assert individual["key"].tolist() == ["MX-3"]

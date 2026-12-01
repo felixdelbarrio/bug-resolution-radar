@@ -63,7 +63,7 @@ window.RadarFilters = (() => {
       if (!details.contains(event.target)) close(false);
     }
     function open() {
-      if (opened) return;
+      if (opened || select.disabled) return;
       opened = true;
       for (const control of [summary,search]) control.setAttribute("aria-expanded", "true");
       popup.showPopover();
@@ -95,7 +95,10 @@ window.RadarFilters = (() => {
     }
     function refresh() {
       const options = [...select.options];
-      summary.textContent = [...select.selectedOptions].map(option => option.textContent).join(", ") || "Sin selección";
+      summary.disabled = select.disabled;
+      if (summary.disabled) close();
+      summary.textContent = select.hasAttribute("data-filter-excluded") ? "No aplica" :
+        [...select.selectedOptions].map(option => option.textContent).join(", ") || "Sin selección";
       if (select.name === "country") {
         const image = flag(select.value, "");
         if (image) summary.prepend(image);
@@ -139,7 +142,7 @@ window.RadarFilters = (() => {
     }
     list.addEventListener("click", event => {
       const item = event.target.closest("[data-index]");
-      if (!item || item.disabled) return;
+      if (select.disabled || !item || item.disabled) return;
       const option = select.options[Number(item.dataset.index)];
       if (select.multiple) {
         const values = choose(select.name, [...select.selectedOptions].map(o => o.value), option.value);
@@ -157,6 +160,7 @@ window.RadarFilters = (() => {
     search.addEventListener("input", filter);
     summary.addEventListener("click", () => opened ? close() : open());
     details.addEventListener("keydown", event => {
+      if (select.disabled) return;
       if (event.key === "Escape" && opened) {
         event.preventDefault();
         event.stopPropagation();
@@ -181,7 +185,7 @@ window.RadarFilters = (() => {
     }};
   }
 
-  function create(root, {applied, initial, all, commit, prepare, validate, choose, labelValue, translate = value => value, fixedChips = [], alwaysChips = [], omitChips = [], draftChanged}) {
+  function create(root, {applied, initial, all, commit, prepare, validate, choose, labelValue, translate = value => value, fixedChips = [], alwaysChips = [], omitChips = [], draftChanged, excludeWhen = {}}) {
     const form = root.querySelector("form");
     const fields = [...form.elements].filter(field => field.name);
     const labels = Object.fromEntries(fields.map(field => [field.name,field.labels[0].firstChild.textContent.trim()]));
@@ -207,9 +211,19 @@ window.RadarFilters = (() => {
     dialog.querySelector(".mobile-filters").append(form);
     form.hidden = false;
     form.noValidate = true;
-    const sync = () => combos.forEach(combo => combo.refresh());
     const read = () => Object.fromEntries(fields.map(field => [field.name,field.multiple ?
       [...field.selectedOptions].map(option => option.value) : field.value]));
+    const excluded = (key, values) => Boolean(excludeWhen[key]?.(values));
+    const sync = () => {
+      const values = read();
+      for (const field of fields) {
+        if (!excludeWhen[field.name]) continue;
+        const inactive = excluded(field.name,values);
+        field.toggleAttribute("data-filter-excluded", inactive);
+        field.disabled = inactive || Boolean(field.closest(".filter-field")?.hidden);
+      }
+      combos.forEach(combo => combo.refresh());
+    };
     const defaults = () => all?.() || {};
     const same = (a,b) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
     let previousChips;
@@ -218,7 +232,7 @@ window.RadarFilters = (() => {
 
       for (const field of fields) {
         const key = field.name, value = values[key];
-        if (field.closest(".filter-field")?.hidden) continue;
+        if (field.closest(".filter-field")?.hidden || excluded(key,values)) continue;
         if (omitChips.includes(key) || (!fixedChips.includes(key) && !alwaysChips.includes(key) && same(value,clear[key]))) continue;
         const readable = (Array.isArray(value) ? value : [value]).map(item =>
           labelValue?.(key,item) || (field.options && [...field.options].find(option => option.value === item)?.textContent) || item
@@ -227,12 +241,13 @@ window.RadarFilters = (() => {
       }
       const period = ['year', 'month', 'start', 'end'];
       entries.sort(([a], [b]) => (period.indexOf(a) + 1) - (period.indexOf(b) + 1));
-      const signature = JSON.stringify(entries.map(([key,readable]) => [translate(labels[key]),translate(readable)]));
+      const isFixed = key => fixedChips.includes(key) || same(values[key],clear[key]);
+      const signature = JSON.stringify(entries.map(([key,readable]) => [key,translate(labels[key]),translate(readable),isFixed(key)]));
       if (signature === previousChips) return;
       previousChips = signature;
       chips.replaceChildren();
       for (const [key,readable] of entries) {
-        const fixed = fixedChips.includes(key) || same(values[key],clear[key]);
+        const fixed = isFixed(key);
         const button = document.createElement(fixed ? "span" : "button");
         button.className = "filter-chip";
         if (fixed) {
@@ -241,7 +256,7 @@ window.RadarFilters = (() => {
           continue;
         }
         button.type = "button";
-        button.setAttribute("aria-label", translate("Quitar filtro {filter}",{filter:translate(labels[key])}));
+        button.setAttribute("aria-label", translate("Quitar filtro {filter}",{filter:translate(labels[key])}).replace("{filter}", translate(labels[key])));
         const text = document.createElement("span"), cross = document.createElement("span");
         text.textContent = translate(labels[key]) + ": " + translate(readable);
         cross.textContent = "×";
@@ -286,7 +301,10 @@ window.RadarFilters = (() => {
     dialog.querySelector("[data-restore]").addEventListener("click", () => apply(initial(),"restore"));
     dialog.querySelector("[data-all]").addEventListener("click", () => apply(defaults(),"all"));
     if (validate) form.addEventListener("input", () => validate(read()));
-    if (draftChanged) form.addEventListener("change", event => draftChanged(event.target.name,read()));
+    if (draftChanged || Object.keys(excludeWhen).length) form.addEventListener("change", event => {
+      draftChanged?.(event.target.name,read());
+      sync();
+    });
     form.addEventListener("submit", event => {
       event.preventDefault();
       const values = read();

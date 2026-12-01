@@ -6,7 +6,7 @@ import { cn } from "../lib/cn";
 import type { ShellContextValue } from "../components/AppShell";
 
 export function ReportsPage() {
-  const { workspace, dashboardState } = useOutletContext<ShellContextValue>();
+  const { workspace, workspaceReady, dashboardState } = useOutletContext<ShellContextValue>();
   const location = useLocation();
   const [feedback, setFeedback] = useState<{
     kind: "success" | "error";
@@ -15,7 +15,8 @@ export function ReportsPage() {
   } | null>(null);
   const reportMode = new URLSearchParams(location.search).get("reportMode") ?? "executive";
   const canGeneratePeriod = Boolean(dashboardState.params.country || workspace?.selectedCountry);
-  const activeReportMode = canGeneratePeriod && reportMode === "period" ? "period" : "executive";
+  const aggregated = workspace?.scopeMode === "country";
+  const activeReportMode = canGeneratePeriod && (reportMode === "period" || aggregated) ? "period" : "executive";
   const periodSourceIds = workspace?.countryRollupSourceIds ?? [];
 
   const executive = useMutation({
@@ -133,12 +134,12 @@ export function ReportsPage() {
           </div>
           <p className="minor-copy">
             Alcance: {dashboardState.params.country || "sin país"} ·{" "}
-            {dashboardState.params.sourceId || "sin origen"}
+            {aggregated ? "Informe ejecutivo disponible solo por origen" : dashboardState.params.sourceId || "sin origen"}
           </p>
           <button
             type="button"
             className="action-button"
-            disabled={executive.isPending || !dashboardState.params.country || !dashboardState.params.sourceId}
+            disabled={executive.isPending || !workspaceReady || aggregated}
             onClick={() => {
               setFeedback(null);
               executive.mutate();
@@ -170,7 +171,7 @@ export function ReportsPage() {
             <button
               type="button"
               className="action-button"
-              disabled={period.isPending || !dashboardState.params.country}
+              disabled={period.isPending || !workspaceReady}
               onClick={() => {
                 setFeedback(null);
                 period.mutate();
