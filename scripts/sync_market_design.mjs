@@ -6,6 +6,7 @@ const read = path => readFileSync(new URL(path, root), "utf8");
 const outputs = {
   "apps-script/DesignSystem.html": "<style>\n" + read("frontend/src/styles/design-system.css") + "</style>\n",
   "apps-script/MarketAssets.html": "<script>\n" + read("frontend/src/lib/marketAssets.js") + "</script>\n",
+  "apps-script/Responsive.html": "<script>\n" + read("frontend/src/lib/responsive.js") + "</script>\n",
   "apps-script/RadarFilters.html": "<script>\n" + read("frontend/src/lib/radarFilters.js") + "</script>\n"
 };
 for (const [path, content] of Object.entries(outputs)) {

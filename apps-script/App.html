@@ -73,6 +73,7 @@ const App = (() => {
     memory: new Map(),
     inFlight: new Map(),
     transferValidation: null,
+    transferOperation: null,
     lastPeriodReport: null,
     newsletterSettings: null,
     newsletterReportId: '',
@@ -121,7 +122,8 @@ const App = (() => {
     'insightFilterField',
     'insightsSelection',
     'biaLogo',
-    'footer-version'
+    'footer-version',
+    'navSecondary'
   ]);
   let scopeFilters;
   const view = () => $('routeView');
@@ -336,28 +338,25 @@ const App = (() => {
     kanban: ['Kanban', 'Seguimiento de las incidencias por estado.'],
     notes: ['Notas', 'Consulta y gestión de las notas de seguimiento.'],
     settings: ['Administración', 'Preferencias y configuración del radar.'],
-    reports: ['Informes', 'Presentación y newsletter del alcance publicado.'],
-    import: ['Ingesta', 'Publicación de snapshots del escritorio.']
+    reports: ['Informes', 'Presentación y newsletter del alcance publicado.']
   };
   function navigationIcon(key) {
-    return window.RadarBrand.icons[key] || UI.icon(({ kanban:'spherica-database', notes:'digital-press', reports:'presentation', import:'spherica-down-cloud' })[key] || 'presentation');
+    return window.RadarBrand.icons[key] || UI.icon(({ kanban:'spherica-database', notes:'digital-press', reports:'presentation' })[key] || 'presentation');
   }
   function setActionIcons() {
     const reports = document.querySelector('[data-route="reports"]');
-    const ingest = document.querySelector('[data-route="import"]');
     if (reports) {
       const adminReports = isAdmin() && !isShared();
       reports.innerHTML = UI.icon('presentation') + '<span>Informes</span>';
       reports.title = adminReports ? 'Newsletter del ámbito completo' : 'Presentación del ámbito completo';
       reports.setAttribute('aria-label', adminReports ? 'Probar o enviar newsletter' : 'Abrir presentación publicada');
     }
-    if (ingest) ingest.innerHTML = UI.icon('spherica-down-cloud') + '<span>Ingesta</span>';
     $('themeToggle').innerHTML = UI.icon(state.dark ? 'sun' : 'moon');
     $('themeToggle').setAttribute('aria-label', state.dark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro');
   }
 
   function syncNavigation() {
-    document.querySelectorAll('.main-nav .nav-button').forEach(button => {
+    document.querySelectorAll('.main-nav [data-panel], .main-nav [data-route]').forEach(button => {
       const active = button.dataset.panel ? state.route === 'dashboard' && button.dataset.panel === state.panel : button.dataset.route === state.route;
       button.classList.toggle('active', active);
       if (active) button.setAttribute('aria-current','page'); else button.removeAttribute('aria-current');
@@ -450,6 +449,9 @@ const App = (() => {
     $('workspaceContactCenterField').hidden = !contactCenterEnabled;
     $('workspaceContactCenter').value = state.contactCenter;
     document.querySelectorAll('[data-contact-center-panel]').forEach(button => button.classList.toggle('hidden', !contactCenterEnabled));
+    const more = document.querySelector('.nav-more');
+    more.classList.toggle('hidden', !contactCenterEnabled && (!isAdmin() || isShared()));
+    if (more.classList.contains('hidden')) more.setAttribute('aria-expanded', 'false');
     if (!contactCenterEnabled && ['kanban', 'notes'].includes(state.panel)) state.panel = 'overview';
     const related = countryScopes(active.country);
     const aggregate = aggregateScope(related);
@@ -474,7 +476,25 @@ const App = (() => {
     syncViewFilters();
   }
 
+  function labelResponsiveTables(root) {
+    root.querySelectorAll('.issues-table, .matrix-table').forEach(table => {
+      const labels = Array.from(table.querySelectorAll('thead th'), cell => cell.textContent.trim());
+      table.querySelectorAll('tbody tr').forEach(row => Array.from(row.cells).forEach((cell, index) => {
+        if (cell.tagName === 'TD' && labels[index] && !cell.dataset.label) cell.dataset.label = labels[index];
+      }));
+    });
+    root.querySelectorAll('.simple-table, .evolution-timeline').forEach(table => {
+      const head = table.querySelector('.simple-table-head, .evolution-timeline-head');
+      if (!head) return;
+      const labels = Array.from(head.children, cell => cell.textContent.trim());
+      table.querySelectorAll('.simple-table-row:not(.finalist-note-row), .evolution-timeline-row:not(.evolution-timeline-head)').forEach(row => {
+        Array.from(row.children).forEach((cell, index) => { if (labels[index]) cell.dataset.label = labels[index]; });
+      });
+    });
+  }
+
   function bindIssueLinks() {
+    labelResponsiveTables(view());
     document.querySelectorAll('.open-issue').forEach(button => {
       button.addEventListener('click', () => openIssue(button.dataset.uid));
     });
@@ -501,7 +521,7 @@ const App = (() => {
         ).join('')}</tr></thead>
         <tbody>${rows.map(row => `<tr>
           <th><span style="color:${UI.semanticCss(row.status)}">${UI.escape(row.status)} (${UI.formatNumber(row.count)})</span></th>
-          ${(row.cells || []).map(cell => `<td>${UI.formatNumber(cell.count)}</td>`).join('')}
+          ${(row.cells || []).map(cell => `<td data-label="${UI.escape(cell.priority)}">${UI.formatNumber(cell.count)}</td>`).join('')}
         </tr>`).join('')}</tbody>
       </table></div>
     </section>`;
@@ -540,6 +560,7 @@ const App = (() => {
       ).join('')}</section>
       ${renderMatrix(matrix)}
     </section>`;
+    labelResponsiveTables(view());
     Charts.mountAll(view());
   }
 
@@ -1037,11 +1058,14 @@ const App = (() => {
   };
 
   async function renderImport() {
+    const root = $('settingsImport');
+    if (!root || !isAdmin() || isShared() || window.RadarResponsive.isCompact()) return;
     const epoch = state.navigationEpoch;
+    const stillCurrent = () => epoch === state.navigationEpoch && state.route === 'settings' && state.settingsTab === 'ingest' && root.isConnected;
     const validation = state.transferValidation;
     const administration = state.bootstrap.administration || {};
     if (!administration.importReady) {
-      view().innerHTML = `<section class="page-stack">
+      root.innerHTML = `<section class="page-stack">
         <section class="panel transfer-hero"><div class="transfer-hero-copy">
           <span class="transfer-eyebrow">Configuración obligatoria</span>
           <h2>Define primero la carpeta de informes</h2>
@@ -1051,13 +1075,12 @@ const App = (() => {
       </section>`;
       $('openImportSettings').addEventListener('click', async () => {
         state.navigationEpoch += 1;
-        state.route = 'settings';
-        syncNavigation();
+        state.settingsTab = 'drive';
         await renderSettings();
       });
       return;
     }
-    view().innerHTML = `<section class="page-stack">
+    root.innerHTML = `<section class="page-stack">
       <section class="panel transfer-hero"><div class="transfer-hero-copy">
         <span class="transfer-eyebrow">Entrada controlada</span>
         <h2>Publicar snapshot del escritorio</h2>
@@ -1085,6 +1108,7 @@ const App = (() => {
     </section>`;
     $('transferImportForm').addEventListener('submit', async event => {
       event.preventDefault();
+      if (state.transferOperation) return;
       const form = event.currentTarget;
       const file = $('transferFile').files[0];
       const maximum = Number(state.bootstrap.app.maxTransferBytes || 0);
@@ -1094,11 +1118,12 @@ const App = (() => {
       }
       try {
         setBusy(true);
-        setTransferBusy(true, {
+        state.transferOperation = {
           action: 'validate',
           title: 'Validando integridad y preparando el traslado',
           detail: 'Comprobamos el contrato, la proyección y el PPTX. El snapshot activo no se modifica en esta fase.'
-        });
+        };
+        setTransferBusy(true, state.transferOperation);
         if (state.transferValidation) {
           await RPC.call('cancelTransferImport', state.transferValidation.token);
         }
@@ -1108,24 +1133,28 @@ const App = (() => {
       } catch (error) {
         UI.message(error.message, 'error');
       } finally {
+        state.transferOperation = null;
         setTransferBusy(false, { action: 'validate' });
         setBusy(false);
       }
     });
     if (validation) {
       $('cancelTransfer').addEventListener('click', async () => {
+        if (state.transferOperation) return;
         await RPC.call('cancelTransferImport', validation.token);
         state.transferValidation = null;
         await renderImport();
       });
       $('commitTransfer').addEventListener('click', async () => {
+        if (state.transferOperation) return;
         try {
           setBusy(true);
-          setTransferBusy(true, {
+          state.transferOperation = {
             action: 'commit',
             title: 'Publicando el nuevo snapshot',
             detail: 'Estamos guardando los datos y la presentación de forma atómica. No pulses de nuevo ni cierres esta pestaña.'
-          });
+          };
+          setTransferBusy(true, state.transferOperation);
           const result = await RPC.call('commitTransferImport', validation.token);
           state.transferValidation = null;
           UI.message(result.summary, 'success');
@@ -1133,21 +1162,23 @@ const App = (() => {
         } catch (error) {
           UI.message(error.message, 'error');
         } finally {
+          state.transferOperation = null;
           setTransferBusy(false, { action: 'commit' });
           setBusy(false);
         }
       });
     }
+    if (state.transferOperation) setTransferBusy(true, state.transferOperation);
     try {
       const runs = await RPC.call('listImportRuns');
-      if (epoch !== state.navigationEpoch || state.route !== 'import') return;
+      if (!stillCurrent()) return;
       $('runsTable').innerHTML = runs.length
         ? `<div class="simple-table">${runs.map(run =>
           `<div class="simple-table-row"><span>${UI.escape(UI.formatDate(run.started_at))}</span><span>${UI.escape(run.file_name)}</span><span>${UI.chip(run.status)}</span></div>`
         ).join('')}</div>`
         : '<p>Sin importaciones registradas.</p>';
     } catch (error) {
-      if (epoch !== state.navigationEpoch || state.route !== 'import') return;
+      if (!stillCurrent()) return;
       const table = $('runsTable');
       if (table) table.textContent = error.message;
     }
@@ -1180,9 +1211,11 @@ const App = (() => {
       ['sources', 'Fuentes JIRA'],
       ['newsletter', 'Newsletter'],
       ['analytics', 'Adopción y analítica'],
-      ['summary', 'Gráficos de Resumen']
+      ['summary', 'Gráficos de Resumen'],
+      ['ingest', 'Ingesta']
     ];
-    const activeTab = tabs.some(tab => tab[0] === state.settingsTab)
+    const activeTab = tabs.some(tab => tab[0] === state.settingsTab) &&
+      !(state.settingsTab === 'ingest' && window.RadarResponsive.isCompact())
       ? state.settingsTab
       : 'health';
     state.settingsTab = activeTab;
@@ -1193,7 +1226,9 @@ const App = (() => {
     if (epoch !== state.navigationEpoch || state.route !== 'settings') return;
     let body = '';
     const consoleData = state.adminConsole || {};
-    if (activeTab === 'health') {
+    if (activeTab === 'ingest') {
+      body = '<div id="settingsImport" class="desktop-only"></div>';
+    } else if (activeTab === 'health') {
       const health = consoleData.health || {};
       body = `<section class="page-stack">
         <div class="overview-kpi-grid">
@@ -1318,10 +1353,10 @@ const App = (() => {
           { label: 'Latencia p95', value: `${UI.formatNumber(report.summary.p95DurationMs)} ms`, hint: 'percentil 95' }
         ].map(UI.kpi).join('')}</div>
         <section class="panel-card"><h3>Secciones más utilizadas</h3><div class="simple-table">${(report.panels || []).map(item =>
-          `<div class="simple-table-row"><span>${UI.escape(item.label)}</span><strong>${UI.formatNumber(item.count)}</strong></div>`
+          `<div class="simple-table-row"><span data-label="Sección">${UI.escape(item.label)}</span><strong data-label="Eventos">${UI.formatNumber(item.count)}</strong></div>`
         ).join('')}</div></section>
         <section class="panel-card"><h3>Actividad reciente</h3><div class="simple-table">${(report.rows || []).slice(0, 100).map(item =>
-          `<div class="simple-table-row"><span>${UI.escape(UI.formatDate(item.eventAt))}</span><span>${UI.escape(item.userEmail)}</span><span>${UI.escape(item.eventName)}</span><span>${UI.formatNumber(item.durationMs)} ms</span></div>`
+          `<div class="simple-table-row"><span data-label="Fecha">${UI.escape(UI.formatDate(item.eventAt))}</span><span data-label="Usuario">${UI.escape(item.userEmail)}</span><span data-label="Evento">${UI.escape(item.eventName)}</span><span data-label="Duración">${UI.formatNumber(item.durationMs)} ms</span></div>`
         ).join('')}</div></section>
       </section>`;
     } else {
@@ -1345,7 +1380,7 @@ const App = (() => {
     }
     view().innerHTML = `<section class="page-stack">
       <section class="panel insights-nav"><div class="soft-toggle-row">${tabs.map(tab =>
-        `<button class="soft-toggle-button settings-tab ${tab[0] === activeTab ? 'soft-toggle-button-active' : ''}" data-settings-tab="${tab[0]}" type="button">${tab[1]}</button>`
+        `<button class="soft-toggle-button settings-tab ${tab[0] === 'ingest' ? 'desktop-only' : ''} ${tab[0] === activeTab ? 'soft-toggle-button-active' : ''}" data-settings-tab="${tab[0]}" type="button">${tab[1]}</button>`
       ).join('')}</div></section>${body}</section>`;
 
     document.querySelectorAll('.settings-tab').forEach(button => {
@@ -1357,6 +1392,11 @@ const App = (() => {
         await renderSettings();
       });
     });
+    if (activeTab === 'ingest') {
+      await renderImport();
+      return;
+    }
+    labelResponsiveTables(view());
     if ($('revalidateNewsletterSenderSettings')) {
       $('revalidateNewsletterSenderSettings').addEventListener('click', () =>
         revalidateCorporateSender(() => renderSettings('newsletter'))
@@ -1713,6 +1753,13 @@ const App = (() => {
   }
 
   function bindShell() {
+    window.RadarResponsive.bindNavigation(document.querySelector('.main-nav'));
+    window.RadarResponsive.subscribe(() => {
+      if (!state.bootstrap || state.route !== 'settings' || state.settingsTab !== 'ingest' || !window.RadarResponsive.isCompact()) return;
+      state.settingsTab = 'health';
+      state.navigationEpoch += 1;
+      renderSettings().catch(error => UI.message(error.message, 'error'));
+    });
     document.querySelectorAll('[data-panel]').forEach(button => {
       button.addEventListener('click', () => openPanel(button.dataset.panel));
     });
@@ -1738,7 +1785,6 @@ const App = (() => {
         showRouteLoading('Abriendo sección de administración…');
         trackEvent('admin_navigation', { target: state.route });
         if (state.route === 'reports') await renderReports();
-        else if (state.route === 'import') await renderImport();
         else await renderSettings();
       });
     });
@@ -1753,7 +1799,7 @@ const App = (() => {
       await refreshScopeSelection(epoch);
     });
     $('biaLogo').src = window.RadarBrand.bia;
-    document.querySelectorAll('.main-nav .nav-button').forEach(button => {
+    document.querySelectorAll('.main-nav [data-panel], .main-nav [data-route]').forEach(button => {
       button.querySelector('.icon').innerHTML = navigationIcon(button.dataset.panel || button.dataset.route);
     });
     scopeFilters = window.RadarFilters.create($('scopeFilters'), {

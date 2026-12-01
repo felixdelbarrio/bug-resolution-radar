@@ -409,10 +409,22 @@ let click, scope = {}, messages = [], opened = [];
 const isAdmin = () => false, isShared = () => false;
 const currentScope = () => scope;
 const button = {dataset: {route: 'reports'}, addEventListener: (name, handler) => {click = handler;}};
-const document = {querySelectorAll: selector => selector === '[data-route]' ? [button] : []};
+const nav = {};
+const document = {
+  querySelector: selector => selector === '.main-nav' ? nav : null,
+  querySelectorAll: selector => selector === '[data-route]' ? [button] : []
+};
 const $ = () => ({addEventListener() {}, querySelector: () => ({hidden: false})});
 const boot = () => {};
-const window = {open: (...args) => opened.push(args), RadarBrand: {bia: ""}, RadarFilters: {create: () => ({})}};
+const window = {
+  open: (...args) => opened.push(args),
+  RadarBrand: {bia: ""},
+  RadarFilters: {create: () => ({})},
+  RadarResponsive: {
+    bindNavigation: element => assert.equal(element, nav),
+    subscribe: () => () => {}
+  }
+};
 let scopeFilters;
 const filterValues = () => ({}), initialFilterValues = () => ({}), commitFilters = () => {};
 const UI = {message: message => messages.push(message)};

@@ -82,7 +82,7 @@
     --identity-flag-width:24px;
     --identity-flag-height:16px;
     --identity-flag-radius:3px;
-    --mobile-navigation-label:clamp(8px, 2.35vw, 12px);
+    --mobile-navigation-label:var(--text-s);
     --text-m-pt:16px;
     --color-primary-bg-hover:color-mix(in srgb, var(--color-primary-border) 60%, var(--color-primary-bg-surface));
     --publisher-logo-width:32px;
@@ -182,18 +182,18 @@
   --notes-tab-surface:color-mix(in srgb, var(--color-primary-bg-alternative) 82%, var(--color-primary-bg-surface));
 }
 *{box-sizing:border-box}
-html{min-width:320px;background:var(--color-primary-bg-surface);scroll-behavior:smooth}
+html{min-width:0;background:var(--color-primary-bg-surface);scroll-behavior:smooth}
 body{margin:var(--space-0);color:var(--color-primary-text-main);background:var(--color-primary-bg-surface);font-family:var(--font-body);font-size:var(--text-m);line-height:var(--line-m)}
 button,select{font:inherit}
 button{color:inherit}
 .hidden{display:none!important}
-.app-shell{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+.app-shell{min-width:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
 .button{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-1);min-height:var(--control-height);padding:var(--space-0) var(--space-2);border:1px solid transparent;border-radius:var(--radius-component);cursor:pointer;font-weight:var(--weight-bold)}
 .icon{display:inline-flex;width:var(--space-3);height:var(--space-3);align-items:center;justify-content:center}
 .icon svg{width:100%;height:100%;fill:currentColor}
 .eyebrow,.section-kicker{margin:var(--space-0) var(--space-0) var(--space-1);color:var(--color-primary-accent-02);font-size:var(--text-s);font-weight:var(--weight-bold);letter-spacing:1px;text-transform:uppercase}
 :focus-visible{outline:3px solid color-mix(in srgb,var(--color-primary-ui-system-focus) 55%,transparent);outline-offset:2px}
-main{width:100%;max-width:var(--content-width);margin-inline:auto;flex:1;padding:var(--space-4) var(--layout-gutter) var(--space-8)}
+main{width:100%;min-width:0;max-width:var(--content-width);margin-inline:auto;flex:1;padding:var(--space-4) var(--layout-gutter) var(--space-8)}
 .view{animation:reveal .24s ease both}
 .section-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:var(--space-2);margin-bottom:var(--space-3);padding:var(--space-3);background:var(--color-primary-bg-alternative);border:var(--stroke) solid var(--color-primary-border);border-radius:var(--radius-container);box-shadow:var(--shadow-panel)}
 .section-kicker{color:var(--color-primary-bg-action)}
@@ -212,12 +212,14 @@ main{width:100%;max-width:var(--content-width);margin-inline:auto;flex:1;padding
 .brand-product{white-space:nowrap;font:700 var(--text-xl)/var(--line-xl) var(--font-heading)}
 .bia-brand img{width:var(--space-5);height:auto;filter:brightness(0) invert(1)}
 .bia-brand span{font-size:var(--text-s);line-height:var(--line-s)}
-.main-nav{position:sticky;top:0;z-index:10;display:flex;gap:var(--space-2);padding-inline:var(--layout-gutter);height:var(--navigation-height);background:var(--color-primary-bg-alternative);border-bottom:var(--stroke) solid var(--color-primary-border);overflow-x:auto}
-.nav-button{display:flex;align-items:center;gap:var(--space-1);padding:var(--space-1);border:0;border-bottom:var(--focus-offset) solid transparent;background:transparent;color:var(--color-primary-text-secondary);font-weight:500;white-space:nowrap}
+.main-nav{position:sticky;top:0;z-index:10;display:flex;gap:var(--space-2);padding-inline:var(--layout-gutter);min-height:var(--navigation-height);flex-wrap:wrap;background:var(--color-primary-bg-alternative);border-bottom:var(--stroke) solid var(--color-primary-border)}
+.nav-button{display:flex;min-height:var(--navigation-height);align-items:center;gap:var(--space-1);padding:var(--space-1);border:0;border-bottom:var(--focus-offset) solid transparent;background:transparent;color:var(--color-primary-text-secondary);font-weight:500;white-space:nowrap}
 .nav-button:hover,.nav-button.active{color:var(--color-primary-bg-action)}
 .nav-button.active{border-color:var(--color-primary-bg-action)}
 .nav-button .icon{flex-shrink:0;fill:currentColor}
 #admin-nav{margin-inline-start:auto}
+.nav-secondary{display:contents}
+.main-nav .nav-more{display:none}
 .report-action{display:flex;margin-inline-start:auto;color:var(--color-primary-bg-action);background:var(--color-primary-bg-alternative);border-color:var(--color-primary-border)}
 .section-head>.report-slot{justify-self:end}
 .section-head>.radar-filters,.section-head>.data-freshness{grid-column:1/-1;min-width:0}
@@ -309,3 +311,99 @@ main{width:100%;max-width:var(--content-width);margin-inline:auto;flex:1;padding
   .radar-filters .filter-dialog-actions{bottom:calc(-1 * var(--space-2))}
 }
 [role=option] .radar-flag{margin-inline-end:var(--space-1)}
+
+/* Common BRR overview, using Market Pulse's card composition and typography. */
+.overview-kpi-grid,.focus-card-grid,.app-shell .overview-summary-grid{display:grid;gap:var(--grid-gutter)}
+.overview-kpi-grid,.focus-card-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.app-shell .overview-summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.metric-card,.focus-card{position:relative;min-width:0;display:grid;align-content:start;gap:var(--space-1);padding:var(--space-3);border:var(--stroke) solid var(--color-primary-border);border-radius:var(--radius-container);background:var(--color-primary-bg-alternative);box-shadow:var(--shadow-panel);overflow-wrap:anywhere;text-align:start}
+.metric-card>span{font-size:var(--text-m);line-height:var(--line-m);color:var(--color-primary-text-secondary)}
+.metric-card>strong{font:700 var(--text-2xl)/var(--line-2xl) var(--font-heading);color:var(--color-primary-bg-action-pressed)}
+.metric-card>small{font-size:var(--text-s);line-height:var(--line-s);color:var(--color-primary-text-secondary)}
+.metric-card>small:empty{display:none}
+.focus-card{--focus-accent:var(--color-primary-bg-action);border-top:var(--focus-offset) solid var(--focus-accent)}
+.focus-card-kicker{color:var(--focus-accent);font-size:var(--text-s);line-height:var(--line-s);font-weight:var(--weight-bold);text-transform:uppercase}
+.focus-card-metric{color:var(--focus-accent);font:700 var(--text-2xl)/var(--line-2xl) var(--font-heading)}
+.focus-card-title{color:color-mix(in srgb,var(--focus-accent) 78%,var(--color-primary-text-main) 22%);font-size:var(--text-m);font-weight:var(--weight-bold)}
+.focus-card-detail{color:var(--color-primary-text-secondary);font-size:var(--text-m);line-height:var(--line-m)}
+.focus-card-footer{margin-top:var(--space-05);padding-top:var(--space-1);border-top:var(--stroke) solid var(--color-primary-border)}
+.focus-card-action{color:var(--focus-accent);font-size:var(--text-m);font-weight:var(--weight-bold)}
+button.focus-card{cursor:pointer;transition:border-color var(--transition-duration) ease,box-shadow var(--transition-duration) ease}
+button.focus-card:hover{border-color:var(--focus-accent);box-shadow:var(--shadow-focus)}
+.focus-card-risk,.focus-card-danger{--focus-accent:var(--color-primary-text-alert)}
+.focus-card-warning{--focus-accent:var(--color-primary-text-warning)}
+.focus-card-flow,.focus-card-opportunity,.focus-card-success{--focus-accent:var(--color-primary-text-positive)}
+.focus-card-neutral{--focus-accent:var(--color-primary-text-secondary)}
+@media (max-width:1080px){.overview-kpi-grid,.focus-card-grid,.app-shell .overview-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Market Pulse shell: bottom navigation on compact screens, with an overflow
+   group for BRR's additional destinations. No smaller body typography. */
+@media (max-width:780px), (max-width:960px) and (pointer:coarse){
+  :root{--layout-gutter:var(--space-2);--grid-gutter:var(--space-2)}
+  html{scroll-padding-bottom:calc(var(--mobile-navigation-height) + env(safe-area-inset-bottom) + var(--space-2))}
+  .app-shell > main,.app-shell > .footer{padding-inline:max(var(--layout-gutter),env(safe-area-inset-left)) max(var(--layout-gutter),env(safe-area-inset-right))}
+  .app-shell > main{padding-block:var(--space-2) var(--space-3)}
+  .app-shell > .footer{flex-direction:column;gap:var(--space-1);padding-bottom:calc(var(--mobile-navigation-height) + var(--space-2) + env(safe-area-inset-bottom))}
+  .topbar{padding-inline:max(var(--layout-gutter),env(safe-area-inset-left)) max(var(--layout-gutter),env(safe-area-inset-right))}
+  .brand-product{font-size:var(--text-l);line-height:var(--line-m);white-space:normal;overflow-wrap:anywhere}
+  .bia-brand{flex-shrink:0}
+  .app-shell .main-nav{position:fixed;inset:auto 0 0;z-index:40;min-height:0;height:calc(var(--mobile-navigation-height) + env(safe-area-inset-bottom));padding:0 max(var(--space-05),env(safe-area-inset-right)) env(safe-area-inset-bottom) max(var(--space-05),env(safe-area-inset-left));gap:0;flex-wrap:nowrap;justify-content:space-between;border-top:var(--stroke) solid var(--color-primary-border);border-bottom:0;overflow:visible}
+  .main-nav > .nav-button{flex:1 1 0;min-width:0;min-height:var(--mobile-navigation-height);flex-direction:column;justify-content:center;gap:var(--space-05);padding-inline:0;font-size:var(--mobile-navigation-label);line-height:var(--line-s);white-space:normal;text-align:center;border-bottom:0;border-top:var(--focus-offset) solid transparent}
+  .main-nav > .nav-button.active,.main-nav:has(.nav-secondary .active) .nav-more{color:var(--color-primary-bg-action);border-top-color:var(--color-primary-bg-action);background:var(--color-primary-bg-surface)}
+  .main-nav .nav-more{display:flex}
+  .nav-more .icon{font-size:var(--text-xl);font-weight:700;line-height:1}
+  .main-nav .nav-secondary{display:none;position:absolute;inset:auto var(--space-2) calc(100% + var(--space-1));padding:var(--space-1);gap:var(--space-05);max-height:calc(100dvh - var(--mobile-navigation-height) - var(--space-4));overflow-y:auto;background:var(--color-primary-bg-alternative);border:var(--stroke) solid var(--color-primary-border);border-radius:var(--radius-container);box-shadow:var(--shadow-panel)}
+  .main-nav .nav-more[aria-expanded=true] + .nav-secondary{display:grid;grid-template-columns:minmax(0,1fr)}
+  .main-nav .nav-secondary .nav-button{min-height:var(--control-height);margin:0;padding:var(--space-1) var(--space-2);border:0;border-radius:var(--radius-component);white-space:normal;font-size:var(--text-m)}
+  .main-nav .nav-secondary .nav-button.active{background:var(--color-primary-bg-hover)}
+  .app-shell .section-head{grid-template-columns:minmax(0,1fr);padding:var(--space-2);gap:var(--space-1)}
+  .section-head h2{font-size:var(--text-xl);line-height:var(--line-l)}
+  .app-shell .section-head>.report-slot{justify-self:start;margin:0}
+  .section-head>.report-slot .button{min-height:var(--control-height)}
+  .app-shell :is(.focus-card-grid,.trend-action-grid,.period-card-grid,.overview-summary-grid,.chart-grid,.report-grid,.trend-insight-grid,.insight-grid,.evolution-kpi-grid,.evolution-comparison-grid,.notes-editor-shell,.notes-compose-grid,.settings-form-grid,.trend-metric-strip,.people-kpi-grid-react,.ops-kpi-grid-react,.kanban-grid){grid-template-columns:minmax(0,1fr)}
+  .app-shell :is(.panel-head,.chart-copy,.issues-controls,.issues-topbar,.issues-pagination,.finalist-hero-panel){flex-direction:column;align-items:stretch}
+  .app-shell :is(.page-stack,.panel,.panel-card,.chart-card,.focus-card,.trend-chart-block,.trend-figure-shell,.insight-detail-block,.evolution-hero,.issues-card-stack,.issue-card,.filter-combo,.settings-tabs-shell){min-width:0;max-width:100%;overflow-wrap:anywhere}
+  .app-shell :is(.panel,.chart-card,.panel-card){padding:var(--space-2)}
+  .app-shell .page-stack{grid-template-columns:minmax(0,1fr);gap:var(--space-2)}
+  .app-shell :is(.soft-toggle-row,.subtab-strip){flex-wrap:wrap;overflow:visible;gap:var(--space-1)}
+  .app-shell :is(.soft-toggle-button,.subtab-button,.action-button,.secondary-button,.ghost-button){min-height:var(--control-height);max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .app-shell :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:var(--text-m-pt);max-width:100%}
+  .app-shell :is(.issue-chip,.metric-chip,.root-cause-label-chip){white-space:normal;max-width:100%;overflow-wrap:anywhere}
+  .app-shell :is(.overview-kpi-grid,.people-state-chip-grid){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .app-shell :is(.plotly-chart,.plot,.trend-figure-shell){min-width:0;max-width:100%;width:100%;overflow:visible}
+  .app-shell .finalist-summary-side{margin-inline-start:0}
+  .app-shell .desktop-only{display:none!important}
+}
+@media (max-width:480px){
+  .app-shell .overview-kpi-grid,.app-shell .people-state-chip-grid{grid-template-columns:minmax(0,1fr)}
+  .app-shell .metric-card{grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:center;padding:var(--space-2);gap:var(--space-05) var(--space-2)}
+  .app-shell .metric-card>strong{grid-column:2;grid-row:1/3;max-width:100%;font-size:var(--text-xl);line-height:var(--line-l);text-align:end;overflow-wrap:anywhere}
+  .app-shell .metric-card>small{grid-column:1}
+  .brand,.bia-brand{gap:var(--space-1)}
+  .topbar .bbva-logo{width:var(--space-8)}
+  .bia-brand img{width:var(--space-3)}
+  .brand-product{font-size:var(--text-l)}
+  .bia-brand span{display:none}
+}
+/* The same row markup becomes a labelled card. Keep table data, actions and
+   priority-filter controls; only the presentation changes. */
+@media (max-width:780px), (max-width:960px) and (pointer:coarse){
+  .app-shell :is(.table-wrap,.matrix-shell,.simple-table,.evolution-timeline){min-width:0;max-width:100%;overflow:visible;border:0}
+  .app-shell :is(.issues-table,.matrix-table){display:block;width:100%;min-width:0;max-width:100%;table-layout:auto}
+  .app-shell .issues-table colgroup,.app-shell .issues-table thead,.app-shell .simple-table-head,.app-shell .evolution-timeline-head{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .app-shell :is(.issues-table,.matrix-table) tbody{display:grid;gap:var(--space-1);width:100%}
+  .app-shell :is(.issues-table tbody tr,.matrix-table tbody tr,.simple-table-row,.evolution-timeline-row){display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-1);align-items:start;min-width:0;max-width:100%;padding:var(--space-2);border:var(--stroke) solid var(--color-primary-border);border-radius:var(--radius-component);background:var(--color-primary-bg-alternative)}
+  .app-shell :is(.simple-table,.evolution-timeline){display:grid;gap:var(--space-1)}
+  .app-shell :is(.issues-table td,.matrix-table td,.matrix-table tbody th,.simple-table-row > *, .evolution-timeline-row > *){min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:start;padding:0;border:0;line-height:var(--line-m)}
+  .app-shell :is(.issues-table td,.matrix-table td,.simple-table-row > *, .evolution-timeline-row > *)[data-label]::before{content:attr(data-label);display:block;margin-bottom:var(--space-05);font-size:var(--text-s);line-height:var(--line-s);font-weight:var(--weight-bold);color:var(--color-primary-text-secondary)}
+  .app-shell .issues-table tbody td{display:block;width:auto;overflow:visible;text-overflow:clip}
+  .app-shell .matrix-table:not(:has(.matrix-header-button)) thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .app-shell .matrix-table thead{display:block;background:transparent;margin-bottom:var(--space-1)}
+  .app-shell .matrix-table thead tr{display:flex;flex-wrap:wrap;gap:var(--space-1);align-items:center}
+  .app-shell .matrix-table thead th{padding:0;border:0;min-width:0;max-width:100%}
+  .app-shell .matrix-table :is(.matrix-header-button,.matrix-cell-button){min-height:var(--control-height);max-width:100%;white-space:normal}
+  .app-shell .matrix-table tbody tr,.app-shell .evolution-timeline-row:not(.evolution-timeline-head){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .app-shell .matrix-table tbody th,.app-shell .evolution-timeline-row:not(.evolution-timeline-head)>:first-child{grid-column:1/-1;font-weight:var(--weight-bold)}
+  .app-shell .finalist-note-row{padding-top:0;border-top:0;margin-top:calc(-1 * var(--space-1));border-top-left-radius:0;border-top-right-radius:0}
+  .app-shell .finalist-note-row > :first-child{display:none}
+  .app-shell .finalist-note-cell{grid-column:1/-1}
+}

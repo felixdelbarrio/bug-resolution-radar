@@ -1,16 +1,59 @@
-<style>
-@media(max-width:780px){
-:root{--layout-gutter:16px;--grid-gutter:16px}
-html,body{max-width:100%;overflow-x:hidden}
-main{padding-bottom:calc(var(--mobile-navigation-height) + var(--space-2) + env(safe-area-inset-bottom))}
-main,.footer{padding-right:max(var(--layout-gutter),env(safe-area-inset-right));padding-left:max(var(--layout-gutter),env(safe-area-inset-left))}
-.footer{flex-direction:column;padding-bottom:calc(var(--mobile-navigation-height) + var(--space-2) + env(safe-area-inset-bottom))}
-.main-nav{position:fixed;inset:auto 0 0;height:calc(var(--mobile-navigation-height) + env(safe-area-inset-bottom));padding:0 var(--space-1) env(safe-area-inset-bottom);gap:0;justify-content:space-between}
-.nav-button{flex:1 0 auto;flex-direction:column;justify-content:center;gap:var(--space-05);font-size:var(--mobile-navigation-label)}
-.brand-product{font-size:var(--text-l);line-height:var(--line-m)}
-.bia-brand span{font-size:var(--text-s)}
-.section-head{grid-template-columns:minmax(0,1fr);padding:var(--space-2)}
-.section-head>.report-slot{justify-self:start}
-}
-@media(max-width:420px){.brand,.bia-brand{gap:var(--space-1)}.topbar .bbva-logo{width:var(--space-8)}.bia-brand img{width:var(--space-3)}.brand-product{font-size:var(--text-m);white-space:normal}.bia-brand span{display:none}.nav-button{padding-inline:var(--space-05)}}
-</style>
+<script>
+/* Shared presentation behaviour for the React and Apps Script shells. */
+(function (global) {
+  const compact = global.matchMedia('(max-width: 780px), (max-width: 960px) and (pointer: coarse)');
+  function isCompact() { return compact.matches; }
+  function subscribe(callback) {
+    compact.addEventListener('change', callback);
+    return () => compact.removeEventListener('change', callback);
+  }
+  function bindNavigation(nav) {
+    const trigger = nav.querySelector('.nav-more');
+    const secondary = nav.querySelector('.nav-secondary');
+    const close = (restoreFocus = false) => {
+      if (trigger.getAttribute('aria-expanded') !== 'true') return;
+      trigger.setAttribute('aria-expanded', 'false');
+      if (restoreFocus && isCompact() && !trigger.classList.contains('hidden')) trigger.focus();
+    };
+    function click(event) {
+      if (trigger.contains(event.target)) {
+        trigger.setAttribute('aria-expanded', String(trigger.getAttribute('aria-expanded') !== 'true'));
+      } else if (!secondary.contains(event.target) || event.target.closest('.nav-button')) {
+        close(secondary.contains(event.target));
+      }
+    }
+    function keydown(event) {
+      if (event.key === 'Escape' && trigger.getAttribute('aria-expanded') === 'true') {
+        event.preventDefault();
+        close(true);
+      }
+    }
+    const unsubscribe = subscribe(() => close());
+    document.addEventListener('click', click);
+    document.addEventListener('keydown', keydown);
+    return () => {
+      unsubscribe();
+      document.removeEventListener('click', click);
+      document.removeEventListener('keydown', keydown);
+    };
+  }
+  // The projection may specify a fixed Plotly width/height. The host owns sizing;
+  // axes and legends must be allowed to reserve space without clipping labels.
+  function chartLayout(source, compactMode = isCompact()) {
+    const layout = { ...(source || {}) };
+    delete layout.width;
+    delete layout.height;
+    const axis = value => ({ ...(value || {}), automargin: true });
+    return {
+      ...layout,
+      autosize: true,
+      margin: { l: 36, r: 18, t: 30, b: 34, ...(layout.margin || {}), autoexpand: true },
+      ...(layout.xaxis || layout.yaxis ? { xaxis: axis(layout.xaxis), yaxis: axis(layout.yaxis) } : {}),
+      ...(compactMode && layout.showlegend !== false ? {
+        legend: { ...(layout.legend || {}), orientation: 'h', x: 0, xanchor: 'left', y: -0.2, yanchor: 'top', font: { ...(layout.legend || {}).font, size: 12 } }
+      } : {})
+    };
+  }
+  global.RadarResponsive = { isCompact, subscribe, bindNavigation, chartLayout };
+})(window);
+</script>

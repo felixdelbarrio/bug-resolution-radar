@@ -112,7 +112,7 @@ def test_market_design_is_shared_and_generated_without_drift() -> None:
     styles = _frontend_file("styles/design-system.css")
     web = ROOT / "apps-script"
     assert (web / "DesignSystem.html").read_text() == "<style>\n" + styles + "</style>\n"
-    for name in ("MarketAssets", "RadarFilters"):
+    for name in ("MarketAssets", "RadarFilters", "Responsive"):
         local_name = name[0].lower() + name[1:]
         assert (web / f"{name}.html").read_text() == "<script>\n" + _frontend_file(
             f"lib/{local_name}.js"
