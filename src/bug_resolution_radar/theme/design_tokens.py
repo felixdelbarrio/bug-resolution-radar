@@ -1,4 +1,4 @@
-"""BBVA design tokens shared by UI and report layers."""
+"""BBVA palette for report, export and server-side chart rendering."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ class BbvPalette:
 
 
 # BBVA Experience core palette. These constants are the canonical source for
-# desktop UI, Plotly and report-layer brand colors.
+# Plotly and report-layer brand colors. Browser tokens live in design-system.css.
 BBVA_MIDNIGHT = "#070E46"
 BBVA_ELECTRIC = "#001391"
 BBVA_ROYAL_DARK = "#2165CA"
@@ -289,124 +289,3 @@ def hex_with_alpha(hex_color: str, alpha: int, *, fallback: str = BBVA_LIGHT.ink
     token = _safe_hex(hex_color, fallback=fallback)
     alpha_i = max(0, min(255, int(alpha)))
     return f"#{token}{alpha_i:02X}"
-
-
-def frontend_theme_tokens() -> dict[str, dict[str, str]]:
-    """Return frontend CSS variables derived from the shared backend palette."""
-    shared = {
-        # Brand primitives never change meaning between themes. Components
-        # consume semantic roles below instead of inverting this palette.
-        "--bbva-midnight": BBVA_MIDNIGHT,
-        "--bbva-electric": BBVA_ELECTRIC,
-        "--bbva-royal-dark": BBVA_ROYAL_DARK,
-        "--bbva-royal": BBVA_ROYAL,
-        "--bbva-serene-dark": BBVA_SERENE_DARK,
-        "--bbva-serene": BBVA_SERENE,
-        "--bbva-blue-light": BBVA_BLUE_LIGHT,
-        "--bbva-black": BBVA_BLACK,
-        "--bbva-grey-900": BBVA_GREY_900,
-        "--bbva-grey-800": BBVA_GREY_800,
-        "--bbva-grey-700": BBVA_GREY_700,
-        "--bbva-grey-600": BBVA_GREY_600,
-        "--bbva-grey-500": BBVA_GREY_500,
-        "--bbva-grey-400": BBVA_GREY_400,
-        "--bbva-grey-300": BBVA_GREY_300,
-        "--bbva-grey-200": BBVA_GREY_200,
-        "--bbva-white": BBVA_WHITE,
-        "--bbva-brand-midnight": BBVA_MIDNIGHT,
-        "--bbva-brand-electric": BBVA_ELECTRIC,
-        "--bbva-brand-on-hero": BBVA_WHITE,
-        "--bbva-brand-on-hero-muted": BBVA_BLUE_LIGHT,
-        "--bbva-radius-container": f"{BBVA_RADIUS_OUTER_PX}px",
-        "--bbva-radius-component": f"{BBVA_RADIUS_INNER_PX}px",
-        "--bbva-radius-xl": f"{BBVA_RADIUS_OUTER_PX}px",
-        "--bbva-radius-lg": f"{BBVA_RADIUS_OUTER_PX}px",
-        "--bbva-radius-md": f"{BBVA_RADIUS_INNER_PX}px",
-        "--bbva-radius-sm": f"{BBVA_RADIUS_INNER_PX}px",
-        "--bbva-grid-base": f"{BBVA_GRID_BASE_PX}px",
-        "--bbva-grid-margin": f"{BBVA_GRID_MARGIN_PX}px",
-        "--bbva-grid-gutter": f"{BBVA_GRID_GUTTER_PX}px",
-        "--bbva-content-max": f"{BBVA_CONTENT_MAX_PX}px",
-        "--bbva-status-intake": BBVA_SIGNAL_RED_3,
-        "--bbva-status-progress": BBVA_SIGNAL_ORANGE_2,
-        "--bbva-status-accepted": BBVA_SIGNAL_GREEN_3,
-        "--bbva-status-deployed": BBVA_GOAL_ACCENT_7,
-        "--bbva-status-open": BBVA_SIGNAL_YELLOW_1,
-        "--bbva-priority-highest": BBVA_SIGNAL_RED_1,
-        "--bbva-priority-high": BBVA_SIGNAL_RED_2,
-        "--bbva-priority-medium": BBVA_SIGNAL_ORANGE_2,
-        "--bbva-priority-low": BBVA_SIGNAL_GREEN_2,
-        "--bbva-priority-lowest": BBVA_SIGNAL_GREEN_1,
-        "--bbva-neutral": BBVA_NEUTRAL_SOFT,
-        "--bbva-goal-accent": BBVA_GOAL_ACCENT_7,
-        "--bbva-goal-surface": BBVA_GOAL_SURFACE_8,
-    }
-    return {
-        "light": {
-            **shared,
-            "--bbva-primary": BBVA_LIGHT.electric_blue,
-            "--bbva-primary-strong": BBVA_LIGHT.midnight,
-            "--bbva-surface": BBVA_LIGHT.white,
-            "--bbva-surface-2": BBVA_LIGHT.bg_light,
-            "--bbva-surface-elevated": BBVA_LIGHT.white,
-            "--bbva-border": BBVA_GREY_300,
-            "--bbva-border-strong": BBVA_GREY_400,
-            "--bbva-text": BBVA_LIGHT.midnight,
-            "--bbva-text-muted": BBVA_GREY_600,
-            "--bbva-on-primary": BBVA_LIGHT.white,
-            "--bbva-success": BBVA_SIGNAL_GREEN_1,
-            "--bbva-warning": BBVA_SIGNAL_ORANGE_1,
-            "--bbva-danger": BBVA_SIGNAL_RED_1,
-            "--bbva-accent-bg": BBVA_BLUE_LIGHT,
-            "--bbva-action-bg": BBVA_WHITE,
-            "--bbva-action-border": BBVA_GREY_400,
-            "--bbva-tab-soft-text": BBVA_GREY_600,
-            "--bbva-tab-active-bg": BBVA_ELECTRIC,
-            "--bbva-tab-active-text": BBVA_LIGHT.white,
-            "--bbva-tab-active-border": BBVA_ELECTRIC,
-            "--bbva-inverse-surface": BBVA_MIDNIGHT,
-            "--bbva-on-inverse": BBVA_WHITE,
-            "--bbva-shadow": "0 8px 24px rgba(7,14,70,.10)",
-            "--bbva-shadow-soft": "0 3px 12px rgba(7,14,70,.07)",
-        },
-        "dark": {
-            **shared,
-            "--bbva-primary": BBVA_SERENE,
-            "--bbva-primary-strong": BBVA_BLUE_LIGHT,
-            "--bbva-surface": BBVA_DARK.core_blue,
-            "--bbva-surface-2": BBVA_DARK.bg_light,
-            "--bbva-surface-elevated": BBVA_GREY_800,
-            "--bbva-border": BBVA_GREY_700,
-            "--bbva-border-strong": BBVA_GREY_600,
-            "--bbva-text": BBVA_DARK.ink,
-            "--bbva-text-muted": BBVA_GREY_400,
-            "--bbva-on-primary": BBVA_MIDNIGHT,
-            "--bbva-success": BBVA_DARK_GREEN,
-            "--bbva-warning": BBVA_DARK_ORANGE,
-            "--bbva-danger": BBVA_DARK_RED,
-            "--bbva-accent-bg": BBVA_GREY_700,
-            "--bbva-action-bg": BBVA_GREY_800,
-            "--bbva-action-border": BBVA_GREY_600,
-            "--bbva-tab-soft-text": BBVA_GREY_400,
-            "--bbva-tab-active-bg": BBVA_SERENE,
-            "--bbva-tab-active-text": BBVA_MIDNIGHT,
-            "--bbva-tab-active-border": BBVA_SERENE,
-            "--bbva-inverse-surface": BBVA_GREY_700,
-            "--bbva-on-inverse": BBVA_WHITE,
-            "--bbva-shadow": "0 8px 24px rgba(0,0,0,.32)",
-            "--bbva-shadow-soft": "0 3px 12px rgba(0,0,0,.22)",
-            "--bbva-status-intake": BBVA_DARK_RED,
-            "--bbva-status-progress": BBVA_DARK_ORANGE,
-            "--bbva-status-accepted": BBVA_DARK_GREEN,
-            "--bbva-status-deployed": BBVA_DARK_PURPLE,
-            "--bbva-status-open": BBVA_DARK_YELLOW,
-            "--bbva-priority-highest": BBVA_DARK_RED,
-            "--bbva-priority-high": BBVA_DARK_RED,
-            "--bbva-priority-medium": BBVA_DARK_ORANGE,
-            "--bbva-priority-low": BBVA_DARK_GREEN,
-            "--bbva-priority-lowest": BBVA_DARK_GREEN,
-            "--bbva-neutral": BBVA_GREY_600,
-            "--bbva-goal-accent": BBVA_DARK_PURPLE,
-            "--bbva-goal-surface": BBVA_GREY_700,
-        },
-    }

@@ -11,7 +11,6 @@ type IssuesPanelProps = {
   view: string;
   sortCol: string;
   sortDir: string;
-  issueLikeQuery: string;
   queryParams: Record<string, string | string[] | boolean | number>;
   isRefreshing: boolean;
   onOpenIssue: (row: Record<string, string | number | undefined>) => void;
@@ -76,7 +75,7 @@ function Pager({
   const start = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const end = Math.min(total, page * pageSize);
   return (
-    <div className="issues-pager surface-panel">
+    <div className="issues-pager panel">
       <button
         type="button"
         className="secondary-button"
@@ -113,7 +112,6 @@ export function IssuesPanel({
   view,
   sortCol,
   sortDir,
-  issueLikeQuery,
   queryParams,
   isRefreshing,
   onOpenIssue,
@@ -174,7 +172,7 @@ export function IssuesPanel({
 
   return (
     <section className="page-stack">
-      <section className="surface-panel issues-topbar">
+      <section className="panel issues-topbar">
         <p className="minor-copy issues-count-caption">{summaryLabel}</p>
         {isRefreshing ? <span className="issues-refresh-pill">Actualizando backlog…</span> : null}
         <div className="issues-view-toggle">
@@ -201,7 +199,7 @@ export function IssuesPanel({
         </div>
       </section>
 
-      <section className="surface-panel issues-sortbar">
+      <section className="panel issues-sortbar">
         <div className="issues-sort-controls">
           <label className="field">
             <span>Ordenar por</span>
@@ -217,16 +215,6 @@ export function IssuesPanel({
                 </option>
               ))}
             </select>
-          </label>
-          <label className="field">
-            <span>Buscar similares por {sortCol}</span>
-            <input
-              value={issueLikeQuery}
-              placeholder={`Like sobre ${sortCol}`}
-              onChange={(event) =>
-                onChange({ issueLikeQuery: event.target.value, issuePage: "1" })
-              }
-            />
           </label>
         </div>
         <div className="issues-sort-actions">
@@ -269,7 +257,7 @@ export function IssuesPanel({
       ) : null}
 
       {total === 0 ? (
-        <section className="surface-panel empty-panel">
+        <section className="panel empty-panel">
           <h3>No hay issues para mostrar</h3>
           <p>La combinación actual de filtros no devuelve incidencias.</p>
         </section>
@@ -326,7 +314,7 @@ export function IssuesPanel({
           })}
         </section>
       ) : (
-        <section className="surface-card issues-table-shell">
+        <section className="panel-card issues-table-shell">
           <div className="table-wrap">
             <table className="issues-table">
               <colgroup>

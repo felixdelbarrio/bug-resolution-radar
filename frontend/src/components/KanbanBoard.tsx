@@ -25,7 +25,7 @@ export function KanbanBoard({
 }: KanbanBoardProps) {
   if (columns.length === 0) {
     return (
-      <section className="surface-panel empty-panel">
+      <section className="panel empty-panel">
         <h3>No hay incidencias abiertas para mostrar</h3>
         <p>La selección actual no deja estados abiertos visibles en Kanban.</p>
       </section>

@@ -3,7 +3,6 @@ import {
   createBrowserRouter,
   isRouteErrorResponse,
   Navigate,
-  useLocation,
   useRouteError
 } from "react-router-dom";
 import { AppShell } from "../components/AppShell";
@@ -22,7 +21,7 @@ const SettingsPage = lazy(() =>
 );
 
 function withSuspense(node: ReactElement) {
-  return <Suspense fallback={<div className="hero-panel"><h3>Cargando vista...</h3></div>}>{node}</Suspense>;
+  return <Suspense fallback={<div className="section-summary"><h3>Cargando vista...</h3></div>}>{node}</Suspense>;
 }
 
 function RouteErrorScreen() {
@@ -35,23 +34,16 @@ function RouteErrorScreen() {
 
   return (
     <section className="page-stack">
-      <section className="hero-panel">
+      <section className="section-summary">
         <h3>No se ha podido cargar la vista</h3>
         <p className="hero-copy">{message}</p>
       </section>
-      <section className="surface-panel empty-panel">
+      <section className="panel empty-panel">
         <h3>Recuperación controlada</h3>
         <p>La aplicación ha interceptado el error y evita exponer la pantalla técnica del router.</p>
       </section>
     </section>
   );
-}
-
-function LegacyInsightsRedirect() {
-  const location = useLocation();
-  const next = new URLSearchParams(location.search);
-  next.set("panel", "insights");
-  return <Navigate to={`/dashboard?${next.toString()}`} replace />;
 }
 
 export const router = createBrowserRouter([
@@ -62,7 +54,6 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="/dashboard" replace /> },
       { path: "dashboard", element: withSuspense(<DashboardPage />) },
-      { path: "intelligence", element: <LegacyInsightsRedirect /> },
       { path: "reports", element: withSuspense(<ReportsPage />) },
       { path: "ingest", element: withSuspense(<IngestPage />) },
       { path: "settings", element: withSuspense(<SettingsPage />) }

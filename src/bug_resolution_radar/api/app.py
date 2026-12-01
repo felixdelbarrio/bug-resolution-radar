@@ -141,7 +141,6 @@ from bug_resolution_radar.services.workspace import (
     sources_by_country_from_index,
 )
 from bug_resolution_radar.theme.brand_identity import frontend_brand_contract
-from bug_resolution_radar.theme.design_tokens import frontend_theme_tokens
 
 LOGGER = logging.getLogger(__name__)
 
@@ -892,9 +891,6 @@ def create_app() -> FastAPI:
                 {"id": "open_priority_pie", "label": "Prioridades"},
                 {"id": "resolution_hist", "label": "Resolución"},
             ],
-            "designTokens": {
-                "theme": frontend_theme_tokens(),
-            },
             "permissionsPolicy": {
                 "reports": "Solo se genera o descarga bajo acción explícita del usuario.",
                 "browser": (

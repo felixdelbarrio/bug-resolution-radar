@@ -356,10 +356,9 @@ def test_bootstrap_infers_workspace_sources_from_data_when_settings_are_empty(
     assert payload["workspace"]["hasCountryRollup"] is False
     assert payload["workspace"]["countryRollupSourceIds"] == []
     assert payload["workspace"]["filterOptions"]["quincenal"][0] == "Todas"
-    assert "designTokens" in payload
-    assert "theme" in payload["designTokens"]
-    assert set(payload["designTokens"]) == {"theme"}
-    assert "--bbva-primary" in payload["designTokens"]["theme"]["light"]
+    assert payload["theme"] == str(settings.THEME or "auto")
+    # Browser tokens are owned by design-system.css, not by the API.
+    assert "designTokens" not in payload
 
 
 def test_bootstrap_keeps_all_configured_rollup_sources_even_without_rows(

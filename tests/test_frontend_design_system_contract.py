@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 
 from bug_resolution_radar.theme.design_tokens import (
@@ -27,7 +28,6 @@ from bug_resolution_radar.theme.design_tokens import (
     BBVA_SERENE,
     BBVA_SERENE_DARK,
     BBVA_WHITE,
-    frontend_theme_tokens,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,177 +105,65 @@ def test_bbva_experience_palette_and_layout_are_canonical() -> None:
     assert (BBVA_RADIUS_OUTER_PX, BBVA_RADIUS_INNER_PX) == (16, 8)
 
 
-def test_frontend_runtime_theme_exposes_the_same_design_contract() -> None:
-    tokens = frontend_theme_tokens()
-    light = tokens["light"]
-    dark = tokens["dark"]
-
-    expected_light = {
-        "--bbva-midnight": BBVA_MIDNIGHT,
-        "--bbva-electric": BBVA_ELECTRIC,
-        "--bbva-royal-dark": BBVA_ROYAL_DARK,
-        "--bbva-royal": BBVA_ROYAL,
-        "--bbva-serene-dark": BBVA_SERENE_DARK,
-        "--bbva-serene": BBVA_SERENE,
-        "--bbva-blue-light": BBVA_BLUE_LIGHT,
-        "--bbva-black": BBVA_BLACK,
-        "--bbva-grey-900": BBVA_GREY_900,
-        "--bbva-grey-800": BBVA_GREY_800,
-        "--bbva-grey-700": BBVA_GREY_700,
-        "--bbva-grey-600": BBVA_GREY_600,
-        "--bbva-grey-500": BBVA_GREY_500,
-        "--bbva-grey-400": BBVA_GREY_400,
-        "--bbva-grey-300": BBVA_GREY_300,
-        "--bbva-grey-200": BBVA_GREY_200,
-        "--bbva-white": BBVA_WHITE,
-    }
-    for token_name, value in expected_light.items():
-        assert light[token_name] == value
-
-    expected_layout = {
-        "--bbva-radius-container": "16px",
-        "--bbva-radius-component": "8px",
-        "--bbva-grid-base": "8px",
-        "--bbva-grid-margin": "24px",
-        "--bbva-grid-gutter": "24px",
-        "--bbva-content-max": "1296px",
-    }
-    for mode in (light, dark):
-        for token_name, value in expected_layout.items():
-            assert mode[token_name] == value
-        for token_name, value in expected_light.items():
-            assert mode[token_name] == value
-
-    assert light["--bbva-neutral"] == BBVA_GREY_300
-    assert dark["--bbva-neutral"] == BBVA_GREY_600
-    assert dark["--bbva-surface-2"] == BBVA_BLACK
-    assert dark["--bbva-surface"] == BBVA_GREY_900
-    assert dark["--bbva-surface-elevated"] == BBVA_GREY_800
-    assert dark["--bbva-border"] == BBVA_GREY_700
-    assert dark["--bbva-border-strong"] == BBVA_GREY_600
-    assert dark["--bbva-text"] == BBVA_GREY_200
-    assert dark["--bbva-text-muted"] == BBVA_GREY_400
-    assert dark["--bbva-brand-midnight"] == BBVA_MIDNIGHT
-    assert dark["--bbva-brand-on-hero"] == BBVA_WHITE
-    assert _contrast_ratio(dark["--bbva-text"], dark["--bbva-surface"]) >= 7
-    assert _contrast_ratio(dark["--bbva-text-muted"], dark["--bbva-surface"]) >= 4.5
-    assert _contrast_ratio(dark["--bbva-brand-on-hero"], dark["--bbva-brand-midnight"]) >= 7
+def test_market_design_is_shared_and_generated_without_drift() -> None:
+    styles = _frontend_file("styles/design-system.css")
+    web = ROOT / "apps-script"
+    assert (web / "DesignSystem.html").read_text() == "<style>\n" + styles + "</style>\n"
+    for name in ("MarketAssets", "RadarFilters"):
+        local_name = name[0].lower() + name[1:]
+        assert (web / f"{name}.html").read_text() == "<script>\n" + _frontend_file(
+            f"lib/{local_name}.js"
+        ) + "</script>\n"
+    result = subprocess.run(
+        ["node", "scripts/sync_market_design.mjs", "--check"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "designTokens" not in _frontend_file("lib/api.ts")
+    assert "--bbva-" not in styles
+    assert "--bbva-" not in _frontend_file("styles/app.css")
 
 
-def test_desktop_css_uses_bbva_typography_grid_and_radius_contract() -> None:
-    styles = _frontend_file("styles/app.css")
-    light_root = styles[: styles.index(':root[data-theme="dark"]')]
-    dark_root = styles[styles.index(':root[data-theme="dark"]') : styles.index("\n\n* {")]
-
-    for color in (
-        "#070e46",
-        "#001391",
-        "#2165ca",
-        "#0c6dff",
-        "#53a9ef",
-        "#85c8ff",
-        "#d6e9f8",
-        "#000519",
-        "#11192d",
-        "#222c42",
-        "#334056",
-        "#46536d",
-        "#adb8c2",
-        "#cad1d8",
-        "#e2e6ea",
-        "#f7f8f8",
-        "#ffffff",
+def test_desktop_css_uses_market_pulse_typography_grid_and_radius_contract() -> None:
+    styles = _frontend_file("styles/design-system.css")
+    light, dark = styles.split(':root[data-theme="dark"]', 1)
+    assert "--color-primary-bg-main:#001391;" in light
+    assert "--color-primary-bg-action-pressed:#070e46;" in light
+    assert "--content-width:1360px;" in light
+    assert "--radius-container:16px;" in light
+    assert "--radius-component:8px;" in light
+    assert "--font-body:'BBVA Benton Sans'" in light
+    assert "--font-heading:'Tiempos Headline'" in light
+    assert "--color-primary-bg-alternative:#11192d;" in dark
+    assert "--color-primary-text-main:#f7f8f8;" in dark
+    assert _contrast_ratio("#f7f8f8", "#11192d") >= 7
+    assert _contrast_ratio("#cad1d8", "#11192d") >= 4.5
+    shell = _frontend_file("components/AppShell.tsx")
+    assert shell.index("<DashboardFilters") < shell.index('className="geography-tabs"')
+    for selector in (
+        ".topbar",
+        ".main-nav",
+        ".geography-tab",
+        ".section-head",
+        ".radar-filters",
+        ".footer",
     ):
-        assert color in light_root.lower()
-
-    assert "font: 400 15px/24px var(--bbva-font-sans);" in styles
-    assert re.search(
-        r"h1,\s*h2,\s*h3\s*\{\s*font-family: var\(--bbva-font-headline\);",
-        styles,
-    )
-    assert re.search(
-        r"h4,\s*h5,\s*h6\s*\{\s*font-family: var\(--bbva-font-sans\);",
-        styles,
-    )
-    assert "--bbva-grid-base: 8px;" in styles
-    assert "--bbva-grid-margin: 24px;" in styles
-    assert "--bbva-grid-gutter: 24px;" in styles
-    assert "--bbva-content-max: 1296px;" in styles
-    assert "--bbva-radius-container: 16px;" in styles
-    assert "--bbva-radius-component: 8px;" in styles
-    for primitive in (
-        "--bbva-midnight",
-        "--bbva-electric",
-        "--bbva-royal-dark",
-        "--bbva-royal",
-        "--bbva-serene-dark",
-        "--bbva-serene",
-        "--bbva-blue-light",
-        "--bbva-black",
-        "--bbva-white",
-    ):
-        assert f"{primitive}:" not in dark_root
-    assert "--bbva-surface: var(--bbva-grey-900);" in dark_root
-    assert "--bbva-surface-2: var(--bbva-black);" in dark_root
-    assert "--bbva-surface-elevated: var(--bbva-grey-800);" in dark_root
-    assert "background: var(--bbva-brand-midnight);" in styles
-    assert "color: var(--bbva-brand-on-hero);" in styles
-    assert (
-        '.evolution-hero[data-tone="positive"] { --evolution-accent: var(--bbva-success); }'
-        in styles
-    )
-    assert (
-        '.evolution-hero[data-tone="mixed"] { --evolution-accent: var(--bbva-warning); }' in styles
-    )
-    assert (
-        '.evolution-hero[data-tone="negative"] { --evolution-accent: var(--bbva-danger); }'
-        in styles
-    )
-    assert (
-        "width: min(100%, calc(var(--bbva-content-max) + 2 * var(--bbva-grid-margin)));" in styles
-    )
-
-    allowed_radius_values = {
-        "0",
-        "50%",
-        "999px",
-        "inherit",
-        "var(--bbva-radius-container)",
-        "var(--bbva-radius-component)",
-        "var(--bbva-radius-xl)",
-        "var(--bbva-radius-lg)",
-        "var(--bbva-radius-md)",
-        "var(--bbva-radius-sm)",
-    }
-    radius_values = re.findall(r"border-radius:\s*([^;]+);", styles)
-    assert radius_values
-    assert set(value.strip() for value in radius_values) <= allowed_radius_values
-
-    for retired_color in (
-        "#072146",
-        "#004481",
-        "#0051f1",
-        "#8be1e9",
-        "#f4f6f9",
-        "#5c6c84",
-        "#5bbeff",
-        "#8bd8ff",
-        "#041428",
-        "#08284c",
-        "#f6f9fc",
-        "#4ade80",
-        "#2dcccd",
-    ):
-        assert retired_color not in styles.lower()
+        assert selector in styles
+    assert 'className="main-nav"' in shell
+    assert 'id="admin-nav"' in shell
+    assert 'className="footer"' in shell
 
 
 def test_semantic_color_fallbacks_reference_central_css_tokens() -> None:
     source = _frontend_file("lib/semanticColors.ts")
 
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", source)
-    assert '"var(--bbva-status-intake)"' in source
-    assert '"var(--bbva-priority-highest)"' in source
-    assert '"var(--bbva-neutral)"' in source
+    assert '"var(--signal-status-intake)"' in source
+    assert '"var(--signal-priority-highest)"' in source
+    assert '"var(--signal-neutral)"' in source
     assert "color-mix(in srgb" in source
     assert "configureSemanticColors" not in source
 

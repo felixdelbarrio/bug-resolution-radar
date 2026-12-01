@@ -2,7 +2,7 @@
 const RADAR = Object.freeze({
   appName: 'Bug Resolution Radar',
   corporateBrand: 'BBVA Banca de Empresas e Instituciones',
-  appVersion: '2026.11.26.3',
+  appVersion: '2026.12.01.1',
   contractVersion: '8.2.0',
   projectionContract: 'bug-resolution-radar-cloud-projection',
   projectionVersion: 4,
@@ -121,121 +121,12 @@ const DESIGN_TOKENS = (function () {
     emailShadow: '0 8px 24px rgba(7,14,70,.10)'
   });
 
-  function kebab_(value) {
-    return String(value)
-      .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-      .replace(/([A-Za-z])([0-9])/g, '$1-$2')
-      .toLowerCase();
-  }
-
-  function colorVariables_(palette) {
-    const variables = {};
-    Object.keys(palette).forEach(function (key) {
-      variables['--bbva-' + kebab_(key)] = palette[key];
-    });
-    return variables;
-  }
-
-  const light = colorVariables_(color);
-  Object.assign(light, {
-    '--signal-status-intake': 'var(--bbva-status-intake)',
-    '--signal-status-progress': 'var(--bbva-status-progress)',
-    '--signal-status-accepted': 'var(--bbva-status-accepted)',
-    '--signal-status-deployed': 'var(--bbva-status-deployed)',
-    '--signal-status-closed': 'var(--bbva-success)',
-    '--signal-status-open': 'var(--bbva-status-open)',
-    '--signal-priority-highest': 'var(--bbva-danger)',
-    '--signal-priority-high': 'var(--bbva-priority-high)',
-    '--signal-priority-medium': 'var(--bbva-status-progress)',
-    '--signal-priority-low': 'var(--bbva-priority-low)',
-    '--signal-priority-lowest': 'var(--bbva-success)',
-    '--signal-neutral': 'var(--bbva-neutral)',
-    '--chart-series-1': 'var(--bbva-electric)',
-    '--chart-series-2': 'var(--bbva-royal-dark)',
-    '--chart-series-3': 'var(--bbva-royal)',
-    '--chart-series-4': 'var(--bbva-serene-dark)',
-    '--chart-series-5': 'var(--bbva-serene)',
-    '--chart-series-6': 'var(--bbva-success)',
-    '--chart-series-7': 'var(--bbva-warning)',
-    '--chart-transparent': effect.transparent,
-    '--bbva-primary': 'var(--bbva-electric)',
-    '--bbva-primary-strong': 'var(--bbva-midnight)',
-    '--bbva-surface': 'var(--bbva-white)',
-    '--bbva-surface-2': 'var(--bbva-grey-200)',
-    '--bbva-surface-elevated': 'var(--bbva-white)',
-    '--bbva-border': 'var(--bbva-grey-300)',
-    '--bbva-border-strong': 'var(--bbva-grey-400)',
-    '--bbva-text': 'var(--bbva-midnight)',
-    '--bbva-text-muted': 'var(--bbva-grey-600)',
-    '--bbva-on-primary': 'var(--bbva-white)',
-    '--bbva-accent-bg': 'var(--bbva-blue-light)',
-    '--bbva-action-bg': 'var(--bbva-white)',
-    '--bbva-action-border': 'var(--bbva-grey-400)',
-    '--bbva-tab-soft-text': 'var(--bbva-grey-600)',
-    '--bbva-tab-active-bg': 'var(--bbva-electric)',
-    '--bbva-tab-active-text': 'var(--bbva-white)',
-    '--bbva-tab-active-border': 'var(--bbva-electric)',
-    '--bbva-inverse-surface': 'var(--bbva-midnight)',
-    '--bbva-on-inverse': 'var(--bbva-white)',
-    '--bbva-brand-midnight': color.midnight,
-    '--bbva-brand-electric': color.electric,
-    '--bbva-brand-royal-dark': color.royalDark,
-    '--bbva-brand-on-hero': color.white,
-    '--bbva-brand-on-hero-muted': color.blueLight,
-    '--bbva-shadow': effect.shadow,
-    '--bbva-shadow-soft': effect.shadowSoft,
-    '--bbva-shadow-panel': effect.shadowPanel,
-    '--bbva-shadow-gate': effect.shadowGate,
-    '--bbva-shadow-drawer': effect.shadowDrawer,
-    '--bbva-glow-gate': effect.glowGate,
-    '--bbva-glow-hero': effect.glowHero,
-    '--bbva-border-inverse-soft': effect.borderInverseSoft,
-    '--bbva-overlay': effect.overlay,
-    '--bbva-radius-container': radius.container,
-    '--bbva-radius-component': radius.component,
-    '--bbva-radius-xl': 'var(--bbva-radius-container)',
-    '--bbva-radius-lg': 'var(--bbva-radius-container)',
-    '--bbva-radius-md': 'var(--bbva-radius-component)',
-    '--bbva-radius-sm': 'var(--bbva-radius-component)',
-    '--bbva-font-sans': font.webBody,
-    '--bbva-font-headline': font.webHeadline
-  });
-
-  const darkWeb = colorVariables_(dark);
-  Object.assign(darkWeb, {
-    '--bbva-primary': 'var(--bbva-electric)',
-    '--bbva-primary-strong': dark.primaryStrong,
-    '--bbva-surface': 'var(--bbva-grey-200)',
-    '--bbva-surface-2': color.black,
-    '--bbva-surface-elevated': 'var(--bbva-grey-300)',
-    '--bbva-border': 'var(--bbva-grey-500)',
-    '--bbva-border-strong': 'var(--bbva-grey-500)',
-    '--bbva-text': 'var(--bbva-midnight)',
-    '--bbva-text-muted': 'var(--bbva-grey-700)',
-    '--bbva-on-primary': color.midnight,
-    '--bbva-accent-bg': 'var(--bbva-grey-400)',
-    '--bbva-action-bg': 'var(--bbva-grey-200)',
-    '--bbva-action-border': 'var(--bbva-grey-500)',
-    '--bbva-tab-soft-text': 'var(--bbva-grey-700)',
-    '--bbva-tab-active-bg': 'var(--bbva-electric)',
-    '--bbva-tab-active-text': color.midnight,
-    '--bbva-tab-active-border': 'var(--bbva-electric)',
-    '--bbva-inverse-surface': 'var(--bbva-grey-400)',
-    '--bbva-on-inverse': color.white,
-    '--bbva-shadow': effect.darkShadow,
-    '--bbva-shadow-soft': effect.darkShadowSoft
-  });
-
   return Object.freeze({
     color: color,
     dark: dark,
     font: font,
     radius: radius,
-    effect: effect,
-    web: Object.freeze({
-      light: Object.freeze(light),
-      dark: Object.freeze(darkWeb)
-    })
+    effect: effect
   });
 })();
 

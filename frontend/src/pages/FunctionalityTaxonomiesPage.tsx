@@ -186,7 +186,7 @@ export function FunctionalityTaxonomiesPage() {
 
   return (
     <section className="page-stack taxonomy-admin-page">
-      <section className="surface-panel">
+      <section className="panel">
         <div className="panel-head taxonomy-admin-head">
           <div>
             <p className="section-kicker">Configuración</p>
@@ -212,7 +212,7 @@ export function FunctionalityTaxonomiesPage() {
         </label>
       </section>
 
-      {loading ? <section className="surface-panel empty-panel">Cargando taxonomía...</section> : null}
+      {loading ? <section className="panel empty-panel">Cargando taxonomía...</section> : null}
       {taxonomy.isError || error ? (
         <section className="inline-notice inline-notice-error" role="alert">
           {error || backendError || "No se pudo cargar la taxonomía."}
@@ -221,11 +221,11 @@ export function FunctionalityTaxonomiesPage() {
 
       {!loading && taxonomy.data ? (
         <fieldset className="page-stack taxonomy-editor" disabled={busy}>
-          <section className="surface-panel taxonomy-priority-panel">
+          <section className="panel taxonomy-priority-panel">
             <p className="section-kicker">Prioridad</p>
             <div className="taxonomy-category-list">
               {draft.map((category, index) => (
-                <article className="surface-card taxonomy-category-card" key={category.draftKey}>
+                <article className="panel-card taxonomy-category-card" key={category.draftKey}>
                   <div className="taxonomy-category-heading">
                     <strong aria-label={`Prioridad ${index + 1}`}>{index + 1}</strong>
                     <label className="field taxonomy-label-field">
@@ -305,14 +305,14 @@ export function FunctionalityTaxonomiesPage() {
             >+ Añadir categoría</button>
           </section>
 
-          <section className="surface-panel taxonomy-other-card">
+          <section className="panel taxonomy-other-card">
             <h3>Otros</h3>
             <p className="inline-caption">
               Las incidencias sin coincidencia se clasifican aquí. Es una categoría implícita del sistema.
             </p>
           </section>
 
-          <section className="surface-panel taxonomy-footer-actions">
+          <section className="panel taxonomy-footer-actions">
             <button
               type="button"
               className="secondary-button"

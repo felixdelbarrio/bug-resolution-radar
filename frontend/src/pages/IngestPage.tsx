@@ -590,7 +590,7 @@ export function IngestPage() {
   if (settings.isLoading || overview.isLoading) {
     return (
       <section className="page-stack">
-        <section className="surface-panel empty-panel">
+        <section className="panel empty-panel">
           <h3>Cargando ingesta</h3>
           <p>Recuperando configuración y estado de las fuentes.</p>
         </section>
@@ -607,7 +607,7 @@ export function IngestPage() {
           : "No se ha podido cargar la pantalla de ingesta.";
     return (
       <section className="page-stack">
-        <section className="surface-panel empty-panel">
+        <section className="panel empty-panel">
           <h3>No se ha podido cargar la ingesta</h3>
           <p>{message}</p>
         </section>
@@ -616,7 +616,7 @@ export function IngestPage() {
   }
 
   const ingestNavigation = (
-    <section className="surface-panel insights-tabs-shell">
+    <section className="panel insights-tabs-shell">
       <nav className="subtab-strip" aria-label="Conectores y traslado de datos">
         {INGEST_TABS.map((item) => (
           <button
@@ -706,7 +706,7 @@ export function IngestPage() {
     <section className="page-stack">
       {ingestNavigation}
 
-      <section className="surface-panel page-stack">
+      <section className="panel page-stack">
         <p className="inline-caption">
           {copy.configuredLabel}: {connectorOverview.configuredCount}
         </p>
@@ -764,7 +764,7 @@ export function IngestPage() {
         <FeedbackPanel feedback={feedback[connector]} />
       </section>
 
-      <section className="surface-panel page-stack">
+      <section className="panel page-stack">
         <div>
           <h3>{copy.lastRunTitle}</h3>
           {connectorProgress?.active ? (

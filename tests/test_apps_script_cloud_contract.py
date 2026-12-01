@@ -74,63 +74,36 @@ def test_apps_script_has_no_duplicate_global_functions() -> None:
 
 
 def test_apps_script_design_tokens_are_centralized_and_complete() -> None:
-    config = _source("00_Config.gs")
     design = _source("DesignSystem.html")
     index = _source("Index.html")
-    web_app = _source("60_WebApp.gs")
+    bootstrap = _function_body(_source("60_WebApp.gs"), "_clientBootstrapMarkup_")
     newsletter = _function_body(_source("56_Newsletter.gs"), "_newsletterRender_")
-
-    result = subprocess.run(
-        ["node", "-"],
-        input=config + "\nconsole.log(JSON.stringify(DESIGN_TOKENS.web));",
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-    web = json.loads(result.stdout)
-    for mode in ("light", "dark"):
-        assert web[mode]
-        assert all(
-            isinstance(name, str) and name.startswith("--") and isinstance(value, str) and value
-            for name, value in web[mode].items()
-        )
     for required in (
-        "--bbva-grey-500",
-        "--bbva-surface-2",
-        "--bbva-shadow",
-        "--bbva-radius-container",
-        "--bbva-font-sans",
+        "--color-primary-bg-action",
+        "--font-body",
+        "--radius-container",
         "--signal-status-progress",
         "--chart-series-1",
     ):
-        assert required in web["light"]
-
+        assert required in design
     assert "_clientBootstrapMarkup_(sharedToken || '')" in index
-    assert "_include_('DesignSystem')" in index
-    bootstrap = _function_body(web_app, "_clientBootstrapMarkup_")
-    assert "DESIGN_TOKENS.web.light" in bootstrap
-    assert "DESIGN_TOKENS.web.dark" in bootstrap
+    for module in ("DesignSystem", "MarketAssets", "RadarFilters", "Views", "Responsive"):
+        assert f"_include_('{module}')" in index
     assert "window.__RADAR_SHARE_TOKEN__" in bootstrap
-    assert "radar-design-tokens" in bootstrap
-    assert "window.__RADAR_DESIGN_TOKENS__" not in design
-    assert "<script>" not in design
-    assert "designColor" not in design
-    assert "designDark" not in design
+    assert "DESIGN_TOKENS.web" not in bootstrap
+    assert "--bbva-" not in design + _source("Views.html")
+    assert "radar-design-tokens" not in bootstrap
     assert "<?" not in design and "?>" not in design
-    assert "bbva-grey-100" not in design
-    assert re.search(r"#[0-9A-Fa-f]{3,8}\b|rgba?\(", design) is None
-    style_blocks = re.findall(r"<style[^>]*>(.*?)</style>", design, flags=re.DOTALL)
-    assert style_blocks
-    assert all("<?" not in block and "?>" not in block for block in style_blocks)
-    embedded_blocks = re.findall(
-        r"<(?:script|style)[^>]*>(.*?)</(?:script|style)>",
-        index,
-        flags=re.DOTALL,
-    )
-    assert all("<?" not in block and "?>" not in block for block in embedded_blocks)
     assert "DESIGN_TOKENS.radius" in newsletter
     assert "DESIGN_TOKENS.effect.emailShadow" in newsletter
+    result = subprocess.run(
+        ["node", "scripts/sync_market_design.mjs", "--check"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_runtime_repairs_retired_report_share_expiry_column_before_use() -> None:
@@ -371,15 +344,14 @@ def test_legacy_cloud_calculators_admin_and_report_queues_are_removed() -> None:
 
 def test_admin_controls_are_revealed_only_after_an_admin_bootstrap() -> None:
     app = _source("App.html")
-    design = _source("DesignSystem.html")
+    design = _source("Views.html")
     main = _source("10_Main.gs")
-
-    assert ".admin-only { display: none !important; }" in design
-    assert ".is-admin .admin-only { display: inline-flex !important; }" in design
+    assert re.search(r"\.admin-only\s*\{\s*display: none !important;", design)
+    assert re.search(r"\.is-admin \.admin-only\s*\{\s*display: inline-flex !important;", design)
     assert "isAdmin() && !isShared() ? 'is-admin' : ''" in app
-    assert '<div class="workspace-country-field hidden">' in _source("Index.html")
-    assert "countryField.classList.toggle('hidden', isShared() || countries.length <= 1)" in app
-    assert "$('workspaceCountry').disabled = isShared() || countries.length <= 1" in app
+    assert 'id="workspaceCountry" class="geography-tabs"' in _source("Index.html")
+    assert "countryField.classList.toggle('hidden', isShared() || !countries.length)" in app
+    assert "isShared() || countries.length <= 1" in app
     assert "_requireAdmin_()" in _function_body(main, "validateTransferImport")
     assert "_requireAdmin_()" in _function_body(main, "commitTransferImport")
 
@@ -499,9 +471,11 @@ def test_newsletter_and_webapp_apply_the_corporate_brand_and_bbva_email_hierarch
     index = _source("Index.html")
     design = _source("DesignSystem.html")
 
-    assert index.count("BBVA Banca de Empresas e Instituciones") >= 2
-    assert index.count("corporate-lockup") >= 2
-    assert ".corporate-lockup" in design
+    assert "BBVA Banca de Empresas e Instituciones" in index
+    assert 'class="bbva-logo"' in index
+    assert 'class="bia-brand"' in index
+    assert ".topbar" in design
+    assert ".footer" in design
     for expected in (
         "scopeLabel",
         "Resultado correspondiente al seguimiento de incidencias de la última quincena:",
@@ -527,18 +501,20 @@ def test_newsletter_and_webapp_apply_the_corporate_brand_and_bbva_email_hierarch
 
 
 def test_executive_signal_colors_are_consistent_in_webapp_and_newsletter() -> None:
-    design = _source("DesignSystem.html")
+    design = _source("Views.html")
     newsletter = _function_body(_source("56_Newsletter.gs"), "_newsletterRender_")
 
     assert (
-        '.evolution-hero[data-tone="positive"] { --evolution-accent:var(--bbva-success); }'
+        '.evolution-hero[data-tone="positive"]{ --evolution-accent:var(--color-primary-text-positive); }'
         in design
     )
     assert (
-        '.evolution-hero[data-tone="mixed"] { --evolution-accent:var(--bbva-warning); }' in design
+        '.evolution-hero[data-tone="mixed"]{ --evolution-accent:var(--color-primary-text-warning); }'
+        in design
     )
     assert (
-        '.evolution-hero[data-tone="negative"] { --evolution-accent:var(--bbva-danger); }' in design
+        '.evolution-hero[data-tone="negative"]{ --evolution-accent:var(--color-primary-text-alert); }'
+        in design
     )
     assert "evolution.tone === 'positive'" in newsletter
     assert "evolution.tone === 'negative'" in newsletter
@@ -590,13 +566,13 @@ def test_period_summary_keeps_kpis_separate_from_issue_lists_and_insight_click_i
     summary = app[
         app.index("data.periodSummary.cards.map") : app.index("data.periodSummary.groups || []")
     ]
-    open_insight = _function_body(app, "openInsight")
+    open_insight = _function_body(app, "commitFilters")
 
     assert "issueList(" not in summary
     assert "data-delta-kind" in summary
     assert "const epoch = ++state.navigationEpoch" in open_insight
-    assert "await refreshDashboard(epoch)" in open_insight
-    assert "button.disabled = true" in open_insight
+    assert "await refreshScopeSelection(epoch)" in open_insight
+    assert "availableInsights.includes(values.insightsId)" in open_insight
 
 
 def test_webapp_version_is_explicit_and_registered_automatically() -> None:
@@ -615,13 +591,14 @@ def test_webapp_version_is_explicit_and_registered_automatically() -> None:
     assert "version: RADAR.appVersion" in _function_body(main, "getBootstrap")
 
 
-def test_aggregate_scope_really_hides_origin_for_admins() -> None:
+def test_origin_picker_is_restricted_to_authorized_country_scopes() -> None:
     app = _source("App.html")
-    design = _source("DesignSystem.html")
-
-    assert "sourceSlot.classList.toggle('hidden', rollup)" in app
-    assert "sourceSlot.setAttribute('aria-hidden', String(rollup))" in app
-    assert ".is-admin .scope-admin-control.hidden { display: none !important; }" in design
+    sync = _function_body(app, "syncScope")
+    commit = _function_body(app, "commitFilters")
+    assert "$('workspaceSourceField').hidden = !isAdmin() || isShared() || !related.length" in sync
+    assert "const related = countryScopes(active.country)" in sync
+    assert "isAdmin() && !isShared() && countryScopes(active.country).find" in commit
+    assert "item.scopeKey === values.scope" in commit
 
 
 def test_dashboard_cache_loads_variants_on_demand_without_eager_bundle_rpc() -> None:
@@ -638,25 +615,16 @@ def test_dashboard_cache_loads_variants_on_demand_without_eager_bundle_rpc() -> 
     assert "RADAR.sheets.snapshotParts" in _function_body(sheets, "_recordsCacheEnabled_")
 
 
-def test_webapp_dark_mode_uses_bbva_dark_surfaces_and_preserves_brand_hero() -> None:
-    config = _source("00_Config.gs")
+def test_webapp_dark_mode_preserves_market_brand_header() -> None:
     design = _source("DesignSystem.html")
-
-    for expected in (
-        "grey200: '#11192D'",
-        "grey300: '#222C42'",
-        "grey400: '#334056'",
-        "grey500: '#46536D'",
-        "electric: '#85C8FF'",
-        "success: '#9CE67E'",
-        "warning: '#FFC553'",
-        "danger: '#FF5252'",
-    ):
-        assert expected in config
-    assert "'--bbva-brand-midnight': color.midnight" in config
-    assert "'--bbva-inverse-surface': 'var(--bbva-grey-400)'" in config
-    assert "var(--bbva-brand-midnight)" in design
-    assert "background: var(--bbva-inverse-surface)" in design
+    light, dark = design.split(':root[data-theme="dark"]', 1)
+    assert "--color-primary-bg-main:#001391;" in light
+    assert "--color-brand-on-header:#ffffff;" in light
+    assert "--color-primary-bg-alternative:#11192d;" in dark
+    assert "--color-primary-bg-surface:#000519;" in dark
+    assert "--color-primary-text-main:#f7f8f8;" in dark
+    assert ".topbar{color:var(--color-brand-on-header)}" in design
+    assert ".footer{background:var(--color-brand-footer)" in design
 
 
 def test_ingestion_invalidates_versioned_caches_without_eager_view_warming() -> None:
@@ -693,7 +661,6 @@ def test_domain_access_and_configuration_are_separated_by_role() -> None:
     manifest = json.loads(_source("appsscript.json"))
     main = _source("10_Main.gs")
     index = _source("Index.html")
-    design = _source("DesignSystem.html")
 
     assert manifest["webapp"] == {"access": "DOMAIN", "executeAs": "USER_DEPLOYING"}
     require_user = _function_body(main, "_requireUser_")
@@ -703,13 +670,13 @@ def test_domain_access_and_configuration_are_separated_by_role() -> None:
     assert "user && user.active === true" in require_user
     assert "email.split('@')[0]" in _function_body(main, "_domainViewer_")
     assert "user.role === 'admin'" in _function_body(main, "_requireAdmin_")
-    assert index.count("scope-admin-control") == 2
-    assert '<div class="workspace-country-field hidden">' in index
+    assert 'id="workspaceSourceField"' in index
+    assert 'id="workspaceCountry" class="geography-tabs"' in index
     reports_button = re.search(r'<button class="([^"]*)" data-route="reports"[^>]*>', index)
     assert reports_button is not None
     assert "admin-only" not in reports_button.group(1).split()
-    assert ".scope-admin-control { display: none !important; }" in design
-    assert ".is-admin .scope-admin-control" in design
+    assert 'class="nav-button admin-only" data-route="settings"' in index
+    assert "!isAdmin() || isShared()" in _function_body(_source("App.html"), "syncScope")
     viewer_manifest = _function_body(main, "_viewerWorkspaceManifest_")
     assert "latestByCountry" in viewer_manifest
     workspace_manifest = _function_body(
@@ -844,7 +811,7 @@ def test_app_open_is_flushed_immediately_and_failed_telemetry_is_retried() -> No
 def test_telemetry_warning_and_report_are_admin_only() -> None:
     administration = _function_body(_source("58_Administration.gs"), "getAnalyticsReport")
     render_settings = _function_body(_source("App.html"), "renderSettings")
-    design = _source("DesignSystem.html")
+    design = _source("Views.html")
 
     assert "_requireAdmin_();" in administration
     assert "if (!isAdmin() || isShared())" in render_settings
@@ -852,8 +819,8 @@ def test_telemetry_warning_and_report_are_admin_only() -> None:
         "analyticsWarning"
     )
     assert "admin-telemetry-only" in render_settings
-    assert ".admin-telemetry-only { display: none !important; }" in design
-    assert ".is-admin .admin-telemetry-only { display: grid !important; }" in design
+    assert ".admin-telemetry-only{ display: none !important; }" in design
+    assert ".is-admin .admin-telemetry-only{ display: grid !important; }" in design
 
 
 def test_plotly_is_loaded_on_demand_and_navigation_discards_stale_responses() -> None:
@@ -1057,14 +1024,14 @@ def test_contact_center_selector_is_between_country_and_rollup_and_filters_mater
 ):
     index = _source("Index.html")
     app = _source("App.html")
-    assert index.index('id="workspaceCountry"') < index.index('id="workspaceContactCenter"')
-    assert index.index('id="workspaceContactCenter"') < index.index('id="workspaceRollup"')
+    assert index.index('id="scopeFilters"') < index.index('id="workspaceCountry"')
+    assert index.index('id="workspaceContactCenter"') < index.index('id="workspaceCountry"')
     assert '<option value="PYME" selected>PYME</option>' in index
     assert '<option value="BEI">BEI</option>' in index
     sync = _function_body(app, "syncScope")
     assert "active.contactCenterEnabled === true" in sync
     assert "state.contactCenter = 'PYME'" in sync
-    assert "'hidden', !contactCenterEnabled" in sync
+    assert "$('workspaceContactCenterField').hidden = !contactCenterEnabled" in sync
     assert "contactCenter" in _source("Domain.html")
     assert "contactCenter" in _function_body(app, "requestKey")
     assert "contactCenter" in _function_body(
@@ -1086,6 +1053,8 @@ const nodes = new Map();
 const $ = id => { if (!nodes.has(id)) nodes.set(id, makeNode()); return nodes.get(id); };
 const document = { querySelector: selector => $(selector), querySelectorAll: () => [] };
 const UI = { escape: String, formatDate: String };
+const window = { RadarBrandCountry: () => "" };
+const syncViewFilters = () => {};
 const state = { contactCenter: 'PYME', contactCenterCountry: '', scopeKey: 'ar::*',
   bootstrap: { contactCenterEnabledCountries: ['Argentina'], scopes: [
     {country: 'Argentina', scopeKey: 'ar::*', scopeLabel: 'Argentina agregado', contactCenterEnabled: true},
@@ -1102,23 +1071,23 @@ const assert = (test, name) => { if (!test) throw Error(name); };
     script += "\nfunction syncScope() {" + _function_body(app, "syncScope") + "}\n"
     script += r"""
 syncScope();
-assert(!$('workspaceContactCenterField').classList.contains('hidden'), 'Argentina visible');
+assert(!$('workspaceContactCenterField').hidden, 'Argentina visible');
 assert($('workspaceContactCenter').value === 'PYME', 'default PYME');
-assert(!$('workspaceRollupCaption').classList.contains('hidden'), 'aggregate caption visible');
+assert(!$('workspaceSourceField').hidden, 'authorized origin visible');
 state.contactCenter = 'BEI';
 state.scopeKey = 'ar::core';
 syncScope();
 assert($('workspaceContactCenter').value === 'BEI', 'retain BEI on same country');
-assert($('workspaceRollupCaption').classList.contains('hidden'), 'source caption hidden');
+assert(!$('workspaceSourceField').hidden, 'authorized origin stays visible');
 state.scopeKey = 'es::*';
 syncScope();
-assert($('workspaceContactCenterField').classList.contains('hidden'), 'Spain hidden');
+assert($('workspaceContactCenterField').hidden, 'Spain hidden');
 state.scopeKey = 'ar::*';
 syncScope();
 assert($('workspaceContactCenter').value === 'PYME', 'reset on return');
 state.bootstrap.scopes[0].contactCenterEnabled = false;
 syncScope();
-assert($('workspaceContactCenterField').classList.contains('hidden'), 'disabled hidden');
+assert($('workspaceContactCenterField').hidden, 'disabled hidden');
 """
     result = subprocess.run(
         ["node", "-"], input=script, text=True, capture_output=True, check=False

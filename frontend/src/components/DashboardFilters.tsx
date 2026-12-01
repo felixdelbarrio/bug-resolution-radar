@@ -1,161 +1,116 @@
-import { semanticChipStyle } from "../lib/semanticColors";
+import { useId, useLayoutEffect, useRef } from "react";
+import "../lib/marketAssets.js";
+import "../lib/radarFilters.js";
 
-type DashboardFiltersProps = {
-  filterOptions?: {
-    status: string[];
-    priority: string[];
-    assignee: string[];
-    functionality: string[];
-    quincenal: string[];
-  };
-  status: string[];
-  priority: string[];
-  assignee: string[];
-  functionality: string[];
-  quincenalScope: string;
-  onChange: (patch: Record<string, string | string[]>) => void;
-};
-
-type MultiFilterProps = {
+export type FilterField = {
+  name: string;
   label: string;
-  options: string[];
-  selected: string[];
-  kind?: "status" | "priority";
-  emptyLabel?: string;
-  onChange: (next: string[]) => void;
+  options: { value: string; label: string }[];
+  multiple?: boolean;
+  input?: "search";
+  hidden?: boolean;
 };
 
-function FilterCombo({
-  label,
-  options,
-  selected,
-  kind,
-  emptyLabel = "Todas",
-  onChange
-}: MultiFilterProps) {
-  const compactSummary =
-    selected.length === 0
-      ? emptyLabel
-      : selected.length <= 2
-        ? selected.join(" · ")
-        : `${selected.length} seleccionados`;
+type Props = {
+  fields: FilterField[];
+  applied: RadarFilterValues;
+  initial: RadarFilterValues;
+  all: RadarFilterValues;
+  onChange: (values: RadarFilterValues, action?: string) => void;
+  alwaysChips?: string[];
+  disabled?: boolean;
+  hideAll?: boolean;
+};
 
-  return (
-    <details className="filter-combo">
-      <summary className="filter-combo-summary">
-        <span>{label}</span>
-        {kind && selected.length > 0 ? (
-          <div className="filter-summary-pill-row">
-            {selected.slice(0, 2).map((item) => (
-              <span
-                key={item}
-                className="filter-summary-pill"
-                style={semanticChipStyle(item, kind)}
-              >
-                {item}
-              </span>
-            ))}
-            {selected.length > 2 ? (
-              <span className="filter-summary-more">+{selected.length - 2}</span>
-            ) : null}
-          </div>
-        ) : (
-          <strong
-            className={
-              selected.length === 0 ? "filter-combo-summary-placeholder" : undefined
-            }
-          >
-            {compactSummary}
-          </strong>
-        )}
-      </summary>
-      <div className="filter-combo-menu">
-        {options.length === 0 ? <span className="filter-empty">Sin opciones</span> : null}
-        {options.map((option) => {
-          const checked = selected.includes(option);
-          return (
-            <label key={option} className="filter-check">
-              <input
-                type="checkbox"
-                checked={checked}
-                onChange={() =>
-                  onChange(
-                    checked
-                      ? selected.filter((item) => item !== option)
-                      : [...selected, option]
-                  )
-                }
-              />
-              <span
-                className={kind ? "filter-check-value filter-check-value-semantic" : "filter-check-value"}
-                style={kind ? semanticChipStyle(option, kind) : undefined}
-              >
-                {option}
-              </span>
-            </label>
-          );
-        })}
-      </div>
-    </details>
-  );
-}
+// Market Pulse owns the drawer, searchable selects, keyboard interaction and chips.
+// This adapter owns only React lifecycle and the application-specific query state.
+export function DashboardFilters(props: Props) {
+  const id = `radar-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
+  const host = useRef<HTMLDivElement>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  const controller = useRef<RadarFilterController | null>(null);
+  const schema = props.fields.map(field => `${field.name}:${field.label}:${Boolean(field.multiple)}:${field.input ?? "select"}`).join("|");
 
-export function DashboardFilters({
-  filterOptions,
-  status,
-  priority,
-  assignee,
-  functionality,
-  quincenalScope,
-  onChange
-}: DashboardFiltersProps) {
-  return (
-    <section className="surface-panel dashboard-filters">
-      <FilterCombo
-        label="Estado"
-        options={filterOptions?.status ?? []}
-        selected={status}
-        kind="status"
-        emptyLabel="Todos"
-        onChange={(next) => onChange({ status: next, issuePage: "1" })}
-      />
-      <FilterCombo
-        label="Priority"
-        options={filterOptions?.priority ?? []}
-        selected={priority}
-        kind="priority"
-        emptyLabel="Todas"
-        onChange={(next) => onChange({ priority: next, issuePage: "1" })}
-      />
-      <FilterCombo
-        label="Funcionalidad"
-        options={filterOptions?.functionality ?? []}
-        selected={functionality}
-        emptyLabel="Todas"
-        onChange={(next) => onChange({ functionality: next, issuePage: "1" })}
-      />
-      <FilterCombo
-        label="Asignado"
-        options={filterOptions?.assignee ?? []}
-        selected={assignee}
-        emptyLabel="Todos"
-        onChange={(next) => onChange({ assignee: next, issuePage: "1" })}
-      />
-      <label className="filter-combo filter-select filter-select-combo">
-        <span>Quincenal</span>
-        <select
-          value={quincenalScope}
-          onChange={(event) =>
-            onChange({ quincenalScope: event.target.value, issuePage: "1" })
-          }
-        >
-          {(filterOptions?.quincenal ?? ["Todas"]).map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-      </label>
-    </section>
-  );
+  function syncFields() {
+    const root = host.current;
+    if (!root) return;
+    for (const field of latest.current.fields) {
+      const input = root.querySelector<HTMLInputElement>(`input[name="${field.name}"]`);
+      if (input) {
+        const label = input.closest<HTMLLabelElement>(".filter-field");
+        if (label) label.hidden = Boolean(field.hidden);
+        input.value = String(latest.current.applied[field.name] ?? "");
+        input.disabled = Boolean(field.hidden);
+        continue;
+      }
+      const select = root.querySelector<HTMLSelectElement>(`select[name="${field.name}"]`);
+      if (!select) continue;
+      const label = select.closest<HTMLLabelElement>(".filter-field");
+      if (label) label.hidden = Boolean(field.hidden);
+      const current = latest.current.applied[field.name];
+      const selected = Array.isArray(current) ? current : [current ?? ""];
+      const options = [...field.options];
+      // A filter remains selected when visiting a country in which its value is absent.
+      for (const value of selected) {
+        if (value && !options.some(option => option.value === value)) options.push({ value, label: value });
+      }
+      select.replaceChildren(...options.map(option => new Option(option.label, option.value, false, selected.includes(option.value))));
+      if (!field.multiple) select.value = String(current ?? "");
+      select.disabled = Boolean(field.hidden);
+    }
+  }
+
+  useLayoutEffect(() => {
+    const root = host.current;
+    if (!root) return;
+    const form = document.createElement("form");
+    form.className = "filter-panel";
+    form.hidden = true;
+    for (const field of latest.current.fields) {
+      const label = document.createElement("label");
+      label.className = "filter-field";
+      label.append(document.createTextNode(field.label));
+      const select = field.input ? document.createElement("input") : document.createElement("select");
+      if (select instanceof HTMLInputElement) select.type = field.input ?? "text";
+      select.id = `${id}-${field.name}`;
+      select.name = field.name;
+      select.multiple = Boolean(field.multiple);
+      label.htmlFor = select.id;
+      label.append(select);
+      form.append(label);
+    }
+    root.replaceChildren(form);
+    syncFields();
+    controller.current = window.RadarFilters.create(root, {
+      applied: () => latest.current.applied,
+      initial: () => latest.current.initial,
+      all: () => latest.current.all,
+      commit: (values, action) => latest.current.onChange(values, action),
+      prepare: syncFields,
+      choose: (_key, selected, value) => selected.includes(value) ? selected.filter(item => item !== value) : [...selected, value],
+      alwaysChips: latest.current.alwaysChips
+    });
+    return () => {
+      controller.current?.close();
+      controller.current = null;
+      root.replaceChildren();
+    };
+  }, [schema, id]);
+
+  useLayoutEffect(() => {
+    const root = host.current;
+    if (!root) return;
+    // Do not overwrite an unapplied draft when data or query state is refreshed.
+    if (!root.querySelector("dialog")?.open) {
+      syncFields();
+      controller.current?.refresh();
+    }
+    controller.current?.render();
+    controller.current?.enable(!props.disabled);
+    const clear = root.querySelector<HTMLButtonElement>("[data-all]");
+    if (clear) clear.hidden = Boolean(props.hideAll);
+  });
+
+  return <div id={id} ref={host} className="radar-filters" />;
 }

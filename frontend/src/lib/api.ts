@@ -53,12 +53,6 @@ export type BootstrapPayload = {
   };
   workspace: WorkspaceData;
   chartsCatalog: Array<{ id: string; label: string }>;
-  designTokens?: {
-    theme?: {
-      light?: Record<string, string>;
-      dark?: Record<string, string>;
-    };
-  };
   permissionsPolicy: Record<string, string>;
 };
 

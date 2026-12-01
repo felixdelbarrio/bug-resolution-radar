@@ -10,36 +10,36 @@ type SemanticConfig = {
 
 const SEMANTIC_CONFIG: SemanticConfig = {
   statusByKey: {
-    new: "var(--bbva-status-intake)",
-    ready: "var(--bbva-status-intake)",
-    analysing: "var(--bbva-status-intake)",
-    blocked: "var(--bbva-status-intake)",
-    "en progreso": "var(--bbva-status-progress)",
-    "in progress": "var(--bbva-status-progress)",
-    "to rework": "var(--bbva-status-progress)",
-    rework: "var(--bbva-status-progress)",
-    test: "var(--bbva-status-progress)",
-    "ready to verify": "var(--bbva-status-progress)",
-    accepted: "var(--bbva-status-accepted)",
-    "ready to deploy": "var(--bbva-status-accepted)",
-    deployed: "var(--bbva-status-deployed)",
-    closed: "var(--bbva-priority-lowest)",
-    resolved: "var(--bbva-priority-lowest)",
-    done: "var(--bbva-priority-lowest)",
-    open: "var(--bbva-status-open)",
-    created: "var(--bbva-status-intake)"
+    new: "var(--signal-status-intake)",
+    ready: "var(--signal-status-intake)",
+    analysing: "var(--signal-status-intake)",
+    blocked: "var(--signal-status-intake)",
+    "en progreso": "var(--signal-status-progress)",
+    "in progress": "var(--signal-status-progress)",
+    "to rework": "var(--signal-status-progress)",
+    rework: "var(--signal-status-progress)",
+    test: "var(--signal-status-progress)",
+    "ready to verify": "var(--signal-status-progress)",
+    accepted: "var(--signal-status-accepted)",
+    "ready to deploy": "var(--signal-status-accepted)",
+    deployed: "var(--signal-status-deployed)",
+    closed: "var(--signal-priority-lowest)",
+    resolved: "var(--signal-priority-lowest)",
+    done: "var(--signal-priority-lowest)",
+    open: "var(--signal-status-open)",
+    created: "var(--signal-status-intake)"
   },
   priorityByKey: {
-    "supone un impedimento": "var(--bbva-priority-highest)",
-    highest: "var(--bbva-priority-highest)",
-    high: "var(--bbva-priority-high)",
-    medium: "var(--bbva-priority-medium)",
-    low: "var(--bbva-priority-low)",
-    lowest: "var(--bbva-priority-lowest)"
+    "supone un impedimento": "var(--signal-priority-highest)",
+    highest: "var(--signal-priority-highest)",
+    high: "var(--signal-priority-high)",
+    medium: "var(--signal-priority-medium)",
+    low: "var(--signal-priority-low)",
+    lowest: "var(--signal-priority-lowest)"
   },
-  neutral: "var(--bbva-neutral)",
-  goalAccent: "var(--bbva-goal-accent)",
-  goalSurface: "var(--bbva-goal-surface)"
+  neutral: "var(--signal-neutral)",
+  goalAccent: "var(--signal-goal-accent)",
+  goalSurface: "var(--signal-goal-surface)"
 };
 
 function normalizeSemanticToken(value: string) {
@@ -108,10 +108,10 @@ export function semanticChipStyle(
 
 export function neutralChipStyle(fontSize = "0.8rem"): CSSProperties {
   return {
-    color: "var(--bbva-text-muted)",
-    borderColor: "var(--bbva-border-strong)",
+    color: "var(--color-primary-text-secondary)",
+    borderColor: "var(--color-primary-border)",
     background:
-      "color-mix(in srgb, var(--bbva-surface) 86%, var(--bbva-surface-2))",
+      "color-mix(in srgb, var(--color-primary-bg-alternative) 86%, var(--color-primary-bg-surface))",
     fontSize
   };
 }

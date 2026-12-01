@@ -55,7 +55,7 @@ const settingsTabs: Array<{ id: SettingsTabId; label: string }> = [
   { id: "preferences", label: "Preferencias" },
   { id: "jira", label: "Jira" },
   { id: "helix", label: "Helix" },
-  { id: "rollups", label: "Agregados" },
+  { id: "rollups", label: "Agregador" },
   { id: "taxonomies", label: "Taxonomías" },
   { id: "contact-center-pyme", label: "Contact Center PYME" },
   { id: "cache", label: "Cache" },
@@ -222,8 +222,8 @@ function SourceTable({
   }
 
   return (
-    <section className="surface-card page-stack">
-      <div className="section-head">
+    <section className="panel-card page-stack">
+      <div className="content-heading">
         <div>
           <h3>{title}</h3>
           <p>{caption}</p>
@@ -485,7 +485,7 @@ export function SettingsPage() {
 
   if (!draft || !savedPayload) {
     return (
-      <section className="hero-panel">
+      <section className="section-summary">
         <h3>Cargando configuración...</h3>
       </section>
     );
@@ -822,7 +822,7 @@ export function SettingsPage() {
 
   return (
     <section className="page-stack">
-      <section className="surface-panel settings-tabs-shell">
+      <section className="panel settings-tabs-shell">
         <div className="panel-head">
           <div>
             <p className="section-kicker">Configuración</p>
@@ -845,7 +845,7 @@ export function SettingsPage() {
       </section>
 
       {activeTab === "taxonomies" ? (
-        <Suspense fallback={<section className="surface-panel empty-panel">Cargando taxonomía...</section>}>
+        <Suspense fallback={<section className="panel empty-panel">Cargando taxonomía...</section>}>
           <FunctionalityTaxonomiesPage />
         </Suspense>
       ) : null}
@@ -853,7 +853,7 @@ export function SettingsPage() {
       {activeTab === "preferences" ? (
         <section className="page-stack">
           <section className="settings-grid-stack">
-            <article className="surface-card page-stack">
+            <article className="panel-card page-stack">
               <h3>Ambiente de trabajo</h3>
               <div className="toggle-group">
                 <button
@@ -879,7 +879,7 @@ export function SettingsPage() {
               </div>
             </article>
 
-            <article className="surface-card page-stack">
+            <article className="panel-card page-stack">
               <h3>Profundidad del análisis</h3>
               <label className="field">
                 <span>Meses analizados en backlog</span>
@@ -901,7 +901,7 @@ export function SettingsPage() {
               </label>
             </article>
 
-            <article className="surface-card page-stack">
+            <article className="panel-card page-stack">
               <h3>Alcance quincenal</h3>
               <label className="checkbox-field checkbox-field-panel">
                 <input
@@ -915,8 +915,8 @@ export function SettingsPage() {
               </label>
             </article>
 
-            <article className="surface-card page-stack">
-              <div className="section-head">
+            <article className="panel-card page-stack">
+              <div className="content-heading">
                 <div>
                   <h3>Fuentes Jira por país</h3>
                   <p>Etiquetas JIRA para evolutivos de causa raíz</p>
@@ -949,7 +949,7 @@ export function SettingsPage() {
 
           </section>
 
-          <section className="surface-card page-stack">
+          <section className="panel-card page-stack">
             <h3>Descargas de informes</h3>
             {!configuredDownloadDir &&
             downloadTarget.data?.source === "system" &&
@@ -993,7 +993,7 @@ export function SettingsPage() {
             </p>
           </section>
 
-          <section className="surface-card page-stack">
+          <section className="panel-card page-stack">
             <h3>Configuración informe Seguimiento del periodo</h3>
             <label className="checkbox-field checkbox-field-panel">
               <input
@@ -1031,7 +1031,7 @@ export function SettingsPage() {
             </div>
           </section>
 
-          <section className="surface-card page-stack">
+          <section className="panel-card page-stack">
             <h3>Define los 3 gráficos favoritos</h3>
             <div className="settings-form-grid favorites-grid">
               {[0, 1, 2].map((index) => (
@@ -1052,7 +1052,7 @@ export function SettingsPage() {
             </div>
           </section>
 
-          <section className="surface-card page-stack">
+          <section className="panel-card page-stack">
             <div className="settings-actions-row">
               <button
                 type="button"
@@ -1078,7 +1078,7 @@ export function SettingsPage() {
       {activeTab === "jira" ? (
         <section className="page-stack">
           <section className="settings-grid-stack">
-            <article className="surface-card page-stack">
+            <article className="panel-card page-stack">
               <h3>Jira global</h3>
               <div className="settings-form-grid">
                 <label className="field">
@@ -1132,7 +1132,7 @@ export function SettingsPage() {
             onAddRow={() => setJiraRows([...jiraRows, emptyJiraRow(countries[0] ?? "")])}
           />
 
-          <section className="surface-card page-stack">
+          <section className="panel-card page-stack">
             <h3>Excel de Fuentes Jira</h3>
             <p className="inline-caption">
               Descarga la configuración actual o carga un Excel para reemplazar la tabla de fuentes.
@@ -1161,7 +1161,7 @@ export function SettingsPage() {
             </div>
           </section>
 
-          <section className="surface-card page-stack">
+          <section className="panel-card page-stack">
             <div className="settings-actions-row">
               <button
                 type="button"
@@ -1178,7 +1178,7 @@ export function SettingsPage() {
 
       {activeTab === "helix" ? (
         <section className="page-stack">
-          <section className="surface-card page-stack">
+          <section className="panel-card page-stack">
             <h3>Helix</h3>
             <p className="inline-caption">
               Configuración común de conexión y autenticación para todas las fuentes Helix.
@@ -1248,7 +1248,7 @@ export function SettingsPage() {
             </div>
           </section>
 
-          <section className="surface-card page-stack">
+          <section className="panel-card page-stack">
             <h3>Excel de Fuentes Helix</h3>
             <p className="inline-caption">
               Descarga la configuración actual o carga un Excel para reemplazar la tabla de fuentes.
@@ -1287,7 +1287,7 @@ export function SettingsPage() {
             onAddRow={() => setHelixRows([...helixRows, emptyHelixRow(countries[0] ?? "")])}
           />
 
-          <section className="surface-card page-stack">
+          <section className="panel-card page-stack">
             <div className="settings-actions-row">
               <button
                 type="button"
@@ -1304,7 +1304,7 @@ export function SettingsPage() {
 
       {activeTab === "rollups" ? (
         <section className="page-stack">
-          <section className="surface-card page-stack">
+          <section className="panel-card page-stack">
             <h3>Orígenes agregados por país</h3>
             <p className="inline-caption">
               Esta selección se usa en Vista País, Insights quincenal y el informe de seguimiento del periodo.
@@ -1337,7 +1337,7 @@ export function SettingsPage() {
             </div>
           </section>
 
-          <section className="surface-card page-stack">
+          <section className="panel-card page-stack">
             <div className="settings-actions-row">
               <button
                 type="button"
@@ -1353,13 +1353,13 @@ export function SettingsPage() {
       ) : null}
 
       {activeTab === "contact-center-pyme" ? (
-        <Suspense fallback={<section className="surface-panel empty-panel">Cargando configuración...</section>}>
+        <Suspense fallback={<section className="panel empty-panel">Cargando configuración...</section>}>
           <ContactCenterPymePage countries={countries} />
         </Suspense>
       ) : null}
       {activeTab === "cache" ? (
         <section className="page-stack">
-          <section className="surface-card page-stack">
+          <section className="panel-card page-stack">
             <h3>Caches</h3>
             <p className="inline-caption">
               Resetea caches persistentes de la aplicación sin tocar la configuración.
@@ -1394,8 +1394,8 @@ export function SettingsPage() {
 
       {activeTab === "telemetry" ? (
         <section className="page-stack">
-          <section className="surface-card page-stack">
-            <div className="section-head">
+          <section className="panel-card page-stack">
+            <div className="content-heading">
               <div>
                 <h3>Diagnóstico de rendimiento</h3>
                 <p>
@@ -1432,22 +1432,22 @@ export function SettingsPage() {
               <p className="inline-caption">No se pudo cargar el resumen de telemetría.</p>
             ) : (
               <div className="overview-kpi-grid">
-                <article className="kpi-card">
+                <article className="metric-card">
                   <span>Eventos</span>
                   <strong>{telemetrySummary.data?.eventCount ?? 0}</strong>
                   <small>Backend y frontend</small>
                 </article>
-                <article className="kpi-card">
+                <article className="metric-card">
                   <span>Errores</span>
                   <strong>{telemetrySummary.data?.errorCount ?? 0}</strong>
                   <small>Respuestas y fallos de cliente</small>
                 </article>
-                <article className="kpi-card">
+                <article className="metric-card">
                   <span>Duración media</span>
                   <strong>{Math.round(telemetrySummary.data?.averageDurationMs ?? 0)} ms</strong>
                   <small>Solo mediciones con duración</small>
                 </article>
-                <article className="kpi-card">
+                <article className="metric-card">
                   <span>Percentil 95</span>
                   <strong>{Math.round(telemetrySummary.data?.p95DurationMs ?? 0)} ms</strong>
                   <small>Cola lenta observada</small>
@@ -1457,7 +1457,7 @@ export function SettingsPage() {
           </section>
 
           {(telemetrySummary.data?.operations.length ?? 0) > 0 ? (
-            <section className="surface-card page-stack">
+            <section className="panel-card page-stack">
               <h3>Operaciones más lentas</h3>
               <div className="summary-list">
                 {[...(telemetrySummary.data?.operations ?? [])]
@@ -1481,7 +1481,7 @@ export function SettingsPage() {
             </section>
           ) : null}
 
-          <section className="surface-card page-stack">
+          <section className="panel-card page-stack">
             <h3>Privacidad y consumo</h3>
             <p className="inline-caption">
               La telemetría permanece en este equipo, usa un fichero acotado y escrituras por lotes.

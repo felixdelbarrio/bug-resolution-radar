@@ -29,9 +29,9 @@ const Charts = (() => {
 
   function palette() {
     return {
-      text: token('--bbva-text'),
-      surface: token('--bbva-surface'),
-      border: token('--bbva-border'),
+      text: token('--color-primary-text-main'),
+      surface: token('--color-primary-bg-alternative'),
+      border: token('--color-primary-border'),
       transparent: token('--chart-transparent'),
       series: [
         token('--chart-series-1'), token('--chart-series-2'), token('--chart-series-3'),
@@ -76,7 +76,7 @@ const Charts = (() => {
         autosize: true,
         paper_bgcolor: colors.transparent,
         plot_bgcolor: colors.transparent,
-        font: { family: token('--bbva-font-sans'), color: colors.text },
+        font: { family: token('--font-body'), color: colors.text },
         colorway,
         margin: { l: 36, r: 18, t: 30, b: 34, ...(sourceLayout.margin || {}) },
         xaxis: axisTheme(sourceLayout.xaxis),
