@@ -1,6 +1,7 @@
 <script>
 const Charts = (() => {
   const pending = new Map();
+  const mounted = new Map();
   let sequence = 0;
   let plotlyLoader = null;
 
@@ -96,14 +97,28 @@ const Charts = (() => {
     if (!figure || !Array.isArray(figure.data) || !figure.data.length) return '<p class="issue-list-empty">No hay gráfico disponible para este bloque.</p>';
     sequence += 1;
     const id = `plot-${sequence}`;
-    pending.set(id, { figure, height });
-    return `<div id="${id}" class="plotly-chart" style="height:${Math.max(240, Number(height || 320))}px" role="img" aria-label="Visualización interactiva"></div>`;
+    const chartHeight = Math.max(240, Number(height || 320));
+    pending.set(id, { figure, height: chartHeight });
+    return `<div id="${id}" class="plotly-chart" style="height:${chartHeight}px" role="img" aria-label="Visualización interactiva"></div>`;
   }
 
   function begin(root) {
     if (window.Plotly && root) root.querySelectorAll('.plotly-chart').forEach(node => window.Plotly.purge(node));
     pending.clear();
+    mounted.clear();
   }
+
+  function draw(node, entry) {
+    const themed = themedFigure(entry.figure);
+    window.Plotly.react(node, themed.data, { ...window.RadarResponsive.chartLayout(themed.layout), height: entry.height }, { displayModeBar: false, responsive: true, scrollZoom: false });
+  }
+
+  window.RadarResponsive.subscribe(() => {
+    mounted.forEach((entry, node) => {
+      if (node.isConnected) draw(node, entry);
+      else mounted.delete(node);
+    });
+  });
 
   function mountAll(root) {
     if (!root || !pending.size) return;
@@ -122,8 +137,8 @@ const Charts = (() => {
     }
     pending.forEach((entry, id) => {
       const node = document.getElementById(id); if (!node || !root.contains(node)) return;
-      const themed = themedFigure(entry.figure);
-      window.Plotly.react(node, themed.data, { ...themed.layout, height: entry.height }, { displayModeBar: false, responsive: true, scrollZoom: false });
+      mounted.set(node, entry);
+      draw(node, entry);
     });
     pending.clear();
   }

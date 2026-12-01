@@ -203,7 +203,8 @@ def test_snapshot_import_has_visible_busy_state_and_prevents_repeated_actions() 
     index = _text("apps-script/Index.html")
 
     assert 'id="transferOperationStatus"' in app
-    assert "setTransferBusy(true, {" in app
+    assert "setTransferBusy(true, state.transferOperation)" in app
+    assert "if (state.transferOperation) return;" in app
     assert "button.disabled = Boolean(active)" in app
     assert "Validando integridad y preparando el traslado" in app
     assert "Publicando el nuevo snapshot" in app

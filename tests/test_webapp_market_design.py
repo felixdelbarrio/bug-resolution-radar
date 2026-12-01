@@ -110,7 +110,7 @@ def test_market_viewer_never_displays_administration(browser, html):
     page, errors = start(browser, viewer)
     try:
         assert page.locator("#admin-nav").is_hidden()
-        assert page.locator('[data-route="import"]').is_hidden()
+        assert page.locator('[data-route="import"]').count() == 0
         assert page.locator('[data-route="reports"]').is_visible()
         page.locator('[data-country="Argentina"]').click()
         playwright.expect(page.locator(".filter-chips")).to_contain_text("Contact center: PYME")
@@ -219,3 +219,114 @@ def test_aggregate_filter_excludes_origin_and_changes_only_on_apply(browser, htm
         assert not errors, errors
     finally:
         page.close()
+
+
+def test_compact_navigation_tables_and_admin_ingest(browser, html):
+    # Exercise all four overview cards, not just the fixture's empty state.
+    card = '{"kicker":"Riesgo","metric":"12","title":"Alta criticidad","detail":"Priorizar el desbloqueo de incidencias","tone":"risk"}'
+    populated = html.replace('"focusCards":[]', '"focusCards":[' + ",".join([card] * 4) + "]")
+    assert populated != html
+    page, errors = start(browser, populated)
+    try:
+        page.locator("#admin-nav").click()
+        ingest = page.locator('[data-settings-tab="ingest"]')
+        playwright.expect(ingest).to_be_visible()
+        assert page.locator('[data-route="import"]').count() == 0
+        ingest.click()
+        playwright.expect(page.locator("#transferImportForm")).to_be_visible()
+        page.set_viewport_size({"width": 390, "height": 844})
+        playwright.expect(ingest).to_be_hidden()
+        playwright.expect(page.locator("#transferImportForm")).to_have_count(0)
+        assert "soft-toggle-button-active" in page.locator(
+            '[data-settings-tab="health"]'
+        ).get_attribute("class")
+        more = page.locator(".nav-more")
+        playwright.expect(more).to_be_visible()
+        assert more.evaluate("el => parseFloat(getComputedStyle(el).fontSize)") >= 12
+        assert page.locator("#admin-nav").is_hidden()
+        more.click()
+        playwright.expect(page.locator("#admin-nav")).to_be_visible()
+        page.keyboard.press("Escape")
+        playwright.expect(more).to_have_attribute("aria-expanded", "false")
+        assert page.locator("#admin-nav").is_hidden()
+        page.locator('[data-panel="overview"]').click()
+        playwright.expect(page.locator('.matrix-table td[data-label="High"]')).to_be_visible()
+        playwright.expect(page.locator(".focus-card")).to_have_count(4)
+        for width in (320, 390, 430, 768):
+            page.set_viewport_size({"width": width, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+            assert page.locator(".main-nav").evaluate(
+                "el => el.scrollWidth <= el.clientWidth + 1"
+            ), width
+            assert page.locator(".matrix-shell").evaluate(
+                "el => el.scrollWidth <= el.clientWidth + 1"
+            ), width
+            assert (
+                page.locator(".focus-card-grid").evaluate(
+                    'el => getComputedStyle(el).gridTemplateColumns.split(" ").length'
+                )
+                == 1
+            )
+            assert page.locator(".plotly-chart").evaluate_all(
+                "els => els.every(el => el.getBoundingClientRect().right <= innerWidth)"
+            ), width
+        page.set_viewport_size({"width": 1366, "height": 900})
+        assert (
+            page.locator(".focus-card-grid").evaluate(
+                'el => getComputedStyle(el).gridTemplateColumns.split(" ").length'
+            )
+            == 4
+        )
+        assert (
+            page.locator(".overview-summary-grid").evaluate(
+                'el => getComputedStyle(el).gridTemplateColumns.split(" ").length'
+            )
+            == 3
+        )
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.locator('[data-panel="issues"]').click()
+        page.locator("#issuesTable").click()
+        playwright.expect(
+            page.locator('.issues-table tbody td[data-label="Resumen"]')
+        ).to_be_visible()
+        for width in (320, 390, 768):
+            page.set_viewport_size({"width": width, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+            assert page.locator(".table-wrap").evaluate(
+                "el => el.scrollWidth <= el.clientWidth + 1"
+            ), width
+            assert (
+                page.locator(".issues-table tbody tr").evaluate(
+                    "el => getComputedStyle(el).display"
+                )
+                == "grid"
+            )
+        page.set_viewport_size({"width": 1366, "height": 900})
+        assert (
+            page.locator(".issues-table tbody tr").evaluate("el => getComputedStyle(el).display")
+            == "table-row"
+        )
+        playwright.expect(more).to_be_hidden()
+        playwright.expect(page.locator("#admin-nav")).to_be_visible()
+        assert not errors, errors
+    finally:
+        page.close()
+
+
+def test_mobile_landscape_keeps_ingest_unavailable(browser, html):
+    context = browser.new_context(
+        viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True
+    )
+    page = context.new_page()
+    try:
+        page.route("**/*", lambda route: route.abort())
+        page.set_content(html, wait_until="domcontentloaded")
+        page.locator("body.auth-ready").wait_for(timeout=10000)
+        playwright.expect(page.locator(".nav-more")).to_be_visible()
+        page.locator(".nav-more").click()
+        page.locator("#admin-nav").click()
+        playwright.expect(page.locator('[data-settings-tab="health"]')).to_be_visible()
+        assert page.locator('[data-settings-tab="ingest"]').is_hidden()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    finally:
+        context.close()

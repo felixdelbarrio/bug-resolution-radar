@@ -301,6 +301,7 @@ function FinalistDiscrepanciesPanel({
             {group.issues.map((issue) => (
               <Fragment key={`${group.helixId}-${issue.key}`}>
               <div className="simple-table-row">
+                <span data-label="JIRA">
                 {buildJiraIssueUrl(issue.key, issue.url) ? (
                   <a
                     className="issue-inline-link"
@@ -319,7 +320,8 @@ function FinalistDiscrepanciesPanel({
                     {issue.key}
                   </button>
                 )}
-                <span>
+                </span>
+                <span data-label="Resumen">
                   {issue.summary || "Sin título"}
                   {isRootCause && (issue.matchedLabels ?? []).length > 0 ? (
                     <span className="finalist-label-row">
@@ -331,7 +333,7 @@ function FinalistDiscrepanciesPanel({
                     </span>
                   ) : null}
                 </span>
-                <span
+                <span data-label="Estado"><span
                   className="issue-chip"
                   style={
                     isRootCause && !issue.jiraFinalist
@@ -340,12 +342,12 @@ function FinalistDiscrepanciesPanel({
                   }
                 >
                   JIRA: {issue.status || "—"}
-                </span>
-                <span className="issue-chip" style={semanticChipStyle(issue.priority, "priority")}>
+                </span></span>
+                <span data-label="Prioridad"><span className="issue-chip" style={semanticChipStyle(issue.priority, "priority")}>
                   {issue.priority || "—"}
-                </span>
-                <span>{issue.assignee || "—"}</span>
-                <span>{Math.round(issue.openDays || 0)}d</span>
+                </span></span>
+                <span data-label="Responsable">{issue.assignee || "—"}</span>
+                <span data-label="Días">{Math.round(issue.openDays || 0)}d</span>
               </div>
               {issue.note ? (
                 <div className="simple-table-row finalist-note-row">
@@ -481,16 +483,16 @@ export function InsightsPanel({
               </div>
               {data.executionEvolution.timeline.map((row) => (
                 <div className="evolution-timeline-row" role="row" key={row.start}>
-                  <span>{row.label}</span>
-                  <strong>{row.backlogEnd.toLocaleString("es-ES")}</strong>
-                  <span>{row.averageOpen.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span>
-                  <span data-tone={row.backlogDelta < 0 ? "positive" : row.backlogDelta > 0 ? "negative" : "neutral"}>
+                  <span data-label="Quincena">{row.label}</span>
+                  <strong data-label="Backlog">{row.backlogEnd.toLocaleString("es-ES")}</strong>
+                  <span data-label="Media abierta">{row.averageOpen.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span>
+                  <span data-label="Δ backlog" data-tone={row.backlogDelta < 0 ? "positive" : row.backlogDelta > 0 ? "negative" : "neutral"}>
                     {row.backlogDelta > 0 ? "+" : ""}{row.backlogDelta.toLocaleString("es-ES")}
                   </span>
-                  <span>{row.created.toLocaleString("es-ES")}</span>
-                  <span>{row.closed.toLocaleString("es-ES")}</span>
-                  <span>{row.resolutionDays == null ? "—" : `${row.resolutionDays.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} d`}</span>
-                  <span>{row.aged30Open.toLocaleString("es-ES")}</span>
+                  <span data-label="Creadas">{row.created.toLocaleString("es-ES")}</span>
+                  <span data-label="Cerradas">{row.closed.toLocaleString("es-ES")}</span>
+                  <span data-label="Resolución media">{row.resolutionDays == null ? "—" : `${row.resolutionDays.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} d`}</span>
+                  <span data-label=">30 días">{row.aged30Open.toLocaleString("es-ES")}</span>
                 </div>
               ))}
             </div>
@@ -554,7 +556,7 @@ export function InsightsPanel({
                   <h3>Corte por origen seleccionado</h3>
                 </div>
               </div>
-              <div className="simple-table">
+              <div className="simple-table period-source-table">
                 <div className="simple-table-head">
                   <span>Origen</span>
                   <span>Abiertas</span>
@@ -566,13 +568,13 @@ export function InsightsPanel({
                 </div>
                 {data.periodSummary.sourceBreakdown.map((row) => (
                   <div className="simple-table-row" key={row.source}>
-                    <span>{row.source}</span>
-                    <span>{row.abiertas}</span>
-                    <span>{row.focus.value}</span>
-                    <span>{row.other.value}</span>
-                    <span>{row.nuevasAhora}</span>
-                    <span>{row.cerradasAhora}</span>
-                    <span>{row.resolucionAhora}</span>
+                    <span data-label="Origen">{row.source}</span>
+                    <span data-label="Abiertas">{row.abiertas}</span>
+                    <span data-label={row.focus.label}>{row.focus.value}</span>
+                    <span data-label={row.other.label}>{row.other.value}</span>
+                    <span data-label="Nuevas ahora">{row.nuevasAhora}</span>
+                    <span data-label="Cerradas ahora">{row.cerradasAhora}</span>
+                    <span data-label="Resolución">{row.resolucionAhora}</span>
                   </div>
                 ))}
               </div>

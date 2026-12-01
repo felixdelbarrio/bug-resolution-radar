@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useOutletContext } from "react-router-dom";
 import type { ShellContextValue } from "../components/AppShell";
@@ -18,11 +18,16 @@ import {
 } from "../lib/api";
 import { invalidateDashboardQueries } from "../lib/queryCache";
 import { cn } from "../lib/cn";
+import "../lib/responsive.js";
 import {
   flushTelemetry,
   trackTelemetry,
   type TelemetrySummary
 } from "../lib/telemetry";
+
+const IngestPage = lazy(() =>
+  import("./IngestPage").then((module) => ({ default: module.IngestPage }))
+);
 
 const FunctionalityTaxonomiesPage = lazy(() =>
   import("./FunctionalityTaxonomiesPage").then((module) => ({
@@ -44,7 +49,8 @@ type SettingsTabId =
   | "rollups"
   | "contact-center-pyme"
   | "cache"
-  | "telemetry";
+  | "telemetry"
+  | "ingest";
 
 type SourceDraftRow = WorkspaceSource & {
   draftKey: string;
@@ -59,7 +65,8 @@ const settingsTabs: Array<{ id: SettingsTabId; label: string }> = [
   { id: "taxonomies", label: "Taxonomías" },
   { id: "contact-center-pyme", label: "Contact Center PYME" },
   { id: "cache", label: "Cache" },
-  { id: "telemetry", label: "Telemetría" }
+  { id: "telemetry", label: "Telemetría" },
+  { id: "ingest", label: "Ingesta" }
 ];
 
 const trendChartCatalog = [
@@ -395,9 +402,16 @@ function RollupSourceSelector({
 export function SettingsPage() {
   const { dashboardState } = useOutletContext<ShellContextValue>();
   const queryClient = useQueryClient();
-  const activeTab = settingsTabs.some((tab) => tab.id === dashboardState.params.settingsTab)
+  const compact = useSyncExternalStore(window.RadarResponsive.subscribe, window.RadarResponsive.isCompact);
+  const availableTabs = settingsTabs.filter((tab) => tab.id !== "ingest" || !compact);
+  const activeTab = availableTabs.some((tab) => tab.id === dashboardState.params.settingsTab)
     ? (dashboardState.params.settingsTab as SettingsTabId)
     : "preferences";
+  useEffect(() => {
+    if (compact && dashboardState.params.settingsTab === "ingest") {
+      dashboardState.update({ settingsTab: "preferences" });
+    }
+  }, [compact, dashboardState]);
 
   const settings = useQuery({
     queryKey: ["settings"],
@@ -826,15 +840,16 @@ export function SettingsPage() {
         <div className="panel-head">
           <div>
             <p className="section-kicker">Configuración</p>
-            <h3>Distribución funcional alineada con Streamlit</h3>
+            <h3>Administración del radar</h3>
           </div>
         </div>
         <nav className="subtab-strip" aria-label="Navegación de configuración">
-          {settingsTabs.map((tab) => (
+          {availableTabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
-              className={cn("subtab-button", activeTab === tab.id && "subtab-button-active")}
+              className={cn("subtab-button", tab.id === "ingest" && "desktop-only", activeTab === tab.id && "subtab-button-active")}
+              aria-current={activeTab === tab.id ? "page" : undefined}
               onClick={() => dashboardState.update({ settingsTab: tab.id })}
             >
               {tab.label}
@@ -843,6 +858,12 @@ export function SettingsPage() {
         </nav>
         {flashMessage ? <p className="inline-caption">{flashMessage}</p> : null}
       </section>
+
+      {activeTab === "ingest" ? (
+        <Suspense fallback={<section className="panel empty-panel">Cargando ingesta...</section>}>
+          <IngestPage />
+        </Suspense>
+      ) : null}
 
       {activeTab === "taxonomies" ? (
         <Suspense fallback={<section className="panel empty-panel">Cargando taxonomía...</section>}>

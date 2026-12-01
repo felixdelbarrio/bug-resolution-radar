@@ -1,5 +1,7 @@
 import createPlotlyComponent from "react-plotly.js/factory";
 import Plotly from "plotly.js-basic-dist-min";
+import { useSyncExternalStore } from "react";
+import "../lib/responsive.js";
 
 const Plot = createPlotlyComponent(Plotly);
 
@@ -12,6 +14,8 @@ export default function ChartFigurePlot({
   figure,
   height = 320
 }: ChartFigurePlotProps) {
+  // Subscribe so the compact legend is reflowed on orientation/breakpoint changes.
+  const compact = useSyncExternalStore(window.RadarResponsive.subscribe, window.RadarResponsive.isCompact);
   if (!figure) {
     return <div className="empty-card">No hay gráfico disponible para este bloque.</div>;
   }
@@ -22,21 +26,15 @@ export default function ChartFigurePlot({
     <Plot
       data={(figure.data as Plotly.Data[]) ?? []}
       layout={{
-        ...layout,
-        autosize: true,
+        ...window.RadarResponsive.chartLayout(layout, compact),
         paper_bgcolor: "rgba(0,0,0,0)",
         plot_bgcolor: "rgba(0,0,0,0)",
-        margin: {
-          l: 36,
-          r: 18,
-          t: 30,
-          b: 34,
-          ...(layout.margin ?? {})
-        }
+        height
       }}
       config={{
         displayModeBar: false,
-        responsive: true
+        responsive: true,
+        scrollZoom: false
       }}
       className="plot"
       useResizeHandler

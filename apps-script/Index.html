@@ -35,16 +35,18 @@
       <button class="nav-button" data-panel="insights" type="button"><span class="icon"></span><span>Insights</span></button>
       <button class="nav-button" data-panel="trends" type="button"><span class="icon"></span><span>Tendencias</span></button>
       <button class="nav-button" data-panel="issues" type="button"><span class="icon"></span><span>Issues</span></button>
+      <button class="nav-button nav-more hidden" type="button" aria-expanded="false" aria-controls="navSecondary"><span class="icon" aria-hidden="true">⋯</span><span>Más</span></button>
+      <div id="navSecondary" class="nav-secondary">
       <button class="nav-button hidden" data-panel="kanban" data-contact-center-panel type="button"><span class="icon"></span><span>Kanban</span></button>
       <button class="nav-button hidden" data-panel="notes" data-contact-center-panel type="button"><span class="icon"></span><span>Notas</span></button>
       <button id="admin-nav" class="nav-button admin-only" data-route="settings" type="button"><span class="icon"></span><span>Administración</span></button>
+      </div>
     </nav>
     <main id="workspaceContent" tabindex="-1">
       <section id="scopeBar" class="section-head" aria-label="Alcance del workspace">
         <div><span class="section-kicker">Bug Resolution Radar</span><h2 id="sectionTitle">Resumen</h2><p id="sectionRationale">Visión global de las incidencias, su estado y evolución.</p></div>
         <div class="report-slot">
           <button class="button report-action" data-route="reports" type="button" title="Presentación" aria-label="Abrir presentación publicada"></button>
-          <button class="button report-action admin-only" data-route="import" type="button" title="Importar datos" aria-label="Importar datos"></button>
           <button id="themeToggle" class="button" type="button" title="Cambiar tema" aria-label="Cambiar tema"></button>
         </div>
         <div id="sharedScopeBanner" class="shared-scope-banner hidden" role="status"></div>

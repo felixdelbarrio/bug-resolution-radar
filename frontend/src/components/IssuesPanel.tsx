@@ -356,7 +356,7 @@ export function IssuesPanel({
                     .join("\n\n");
                   return (
                   <tr key={`${row.key}-${row.source_id}`}>
-                    <td className="issues-id-cell">
+                    <td data-label="ID" className="issues-id-cell">
                       <button
                         type="button"
                         className="issue-inline-link issue-key-anchor-button"
@@ -365,7 +365,7 @@ export function IssuesPanel({
                         {row.key}
                       </button>
                     </td>
-                    <td className="issues-summary-cell">
+                    <td data-label="Summary" className="issues-summary-cell">
                       <button
                         type="button"
                         className="issue-inline-link issue-primary-link issue-primary-link-inline"
@@ -375,7 +375,7 @@ export function IssuesPanel({
                         <strong className="issue-primary-link-title">{row.summary || "—"}</strong>
                       </button>
                     </td>
-                    <td className="issues-description-cell" title={descriptionTitle}>
+                    <td data-label="Description" className="issues-description-cell" title={descriptionTitle}>
                       <span>{row.description || "—"}</span>
                       {isHelix && executiveDescription ? (
                         <span className="issue-table-executive-description">
@@ -384,15 +384,15 @@ export function IssuesPanel({
                         </span>
                       ) : null}
                     </td>
-                    <td>
+                    <td data-label="Funcionalidad">
                       <span className="issue-chip issue-chip-table issue-chip-neutral" style={neutralChipStyle()}>
                         {row.functionality || "—"}
                       </span>
                     </td>
-                    <td className="issues-description-cell" title={row.note || ""}>
+                    <td data-label="Nota" className="issues-description-cell" title={row.note || ""}>
                       {row.note || "—"}
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <span
                         className="issue-chip issue-chip-table"
                         style={semanticChipStyle(row.status || "", "status")}
@@ -400,10 +400,10 @@ export function IssuesPanel({
                         {row.status || "—"}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Type">
                       <span className="issue-table-token">{row.type || "—"}</span>
                     </td>
-                    <td>
+                    <td data-label="Priority">
                       <span
                         className="issue-chip issue-chip-table"
                         style={semanticChipStyle(row.priority || "", "priority")}
@@ -411,10 +411,10 @@ export function IssuesPanel({
                         {row.priority || "—"}
                       </span>
                     </td>
-                    <td className="issue-table-date">{formatDate(row.created) || "—"}</td>
-                    <td className="issue-table-date">{formatDate(row.updated) || "—"}</td>
-                    <td className="issue-table-date">{formatDate(row.resolved) || "—"}</td>
-                    <td className="issue-table-assignee">{row.assignee || "—"}</td>
+                    <td data-label="Created" className="issue-table-date">{formatDate(row.created) || "—"}</td>
+                    <td data-label="Updated" className="issue-table-date">{formatDate(row.updated) || "—"}</td>
+                    <td data-label="Resolved" className="issue-table-date">{formatDate(row.resolved) || "—"}</td>
+                    <td data-label="Assignee" className="issue-table-assignee">{row.assignee || "—"}</td>
                   </tr>
                   );
                 })}

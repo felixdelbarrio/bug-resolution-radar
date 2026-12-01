@@ -128,7 +128,7 @@ export function StatusPriorityMatrix({ matrix, onChange }: StatusPriorityMatrixP
                   </button>
                 </th>
                 {row.cells.map((cell) => (
-                  <td key={`${row.status}-${cell.priority}`}>
+                  <td key={`${row.status}-${cell.priority}`} data-label={priorityLabel(cell.priority)}>
                     <button
                       type="button"
                       className={cn(
