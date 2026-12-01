@@ -116,6 +116,7 @@ def test_market_viewer_never_displays_administration(browser, html):
         playwright.expect(page.locator(".filter-chips")).to_contain_text("Contact center: PYME")
         page.locator("[data-open]").click()
         assert page.locator("#workspaceSourceField").is_hidden()
+        playwright.expect(page.locator("#workspaceScopeModeField .select-trigger")).to_be_disabled()
         assert page.locator("#workspaceContactCenterField").is_visible()
         page.get_by_role("button", name="Cerrar panel").click()
         assert not errors, errors
@@ -159,6 +160,62 @@ def test_applied_analysis_filters_survive_navigation_and_country_changes(browser
         page.locator("[data-open]").click()
         page.get_by_role("button", name="Restaurar filtros iniciales").click()
         playwright.expect(chips).to_contain_text("Gráfico: Evolución")
+        assert not errors, errors
+    finally:
+        page.close()
+
+
+def test_aggregate_filter_excludes_origin_and_changes_only_on_apply(browser, html):
+    page, errors = start(browser, html)
+    try:
+        chips = page.locator(".filter-chips")
+        # Spain has a single-source aggregate, not a selectable individual snapshot.
+        playwright.expect(chips).to_contain_text("Vista: Agregada")
+        playwright.expect(chips).not_to_contain_text("Origen:")
+        page.locator('[data-country="Argentina"]').click()
+        playwright.expect(chips).to_contain_text("Vista: Agregada")
+        page.locator("[data-open]").click()
+        origin = page.locator("#workspaceSourceField .select-trigger")
+        mode = page.locator("#workspaceScopeModeField .select-trigger")
+        playwright.expect(origin).to_be_disabled()
+        playwright.expect(origin).to_have_text("No aplica")
+        mode.click()
+        page.get_by_role("option", name="Por origen", exact=True).click()
+        playwright.expect(origin).to_be_enabled()
+        origin.click()
+        assert page.get_by_role("option", name="Argentina · Agregado", exact=True).count() == 0
+        page.get_by_role("option", name="Argentina · Core", exact=True).click()
+        page.get_by_role("button", name="Cerrar panel").click()
+        playwright.expect(chips).to_contain_text("Vista: Agregada")
+        playwright.expect(chips).not_to_contain_text("Origen:")
+
+        page.locator("[data-open]").click()
+        playwright.expect(origin).to_be_disabled()
+        mode.click()
+        page.get_by_role("option", name="Por origen", exact=True).click()
+        page.get_by_role("button", name="Aplicar filtros").click()
+        playwright.expect(chips).to_contain_text("Origen: Argentina · Core")
+        playwright.expect(page.locator("#scopeDescription")).to_contain_text("Argentina · Core")
+        page.locator('[data-panel="issues"]').click()
+        playwright.expect(chips).to_contain_text("Origen: Argentina · Core")
+        page.locator("[data-open]").click()
+        mode.click()
+        page.get_by_role("option", name="Agregada", exact=True).click()
+        playwright.expect(origin).to_be_disabled()
+        page.get_by_role("button", name="Aplicar filtros").click()
+        playwright.expect(chips).to_contain_text("Vista: Agregada")
+        playwright.expect(chips).not_to_contain_text("Origen:")
+        playwright.expect(page.locator("#scopeDescription")).to_contain_text("Argentina · Agregado")
+        assert chips.get_by_role("button", name="Quitar filtro Vista").count() == 1
+        chips.get_by_role("button", name="Quitar filtro Vista").click()
+        playwright.expect(chips).to_contain_text("Origen: Argentina · Core")
+        page.locator('[data-country="España"]').click()
+        playwright.expect(chips).to_contain_text("Vista: Agregada")
+        playwright.expect(chips).not_to_contain_text("Origen:")
+        assert chips.get_by_role("button", name="Quitar filtro Vista").count() == 0
+        page.locator('[data-country="Argentina"]').click()
+        playwright.expect(chips).to_contain_text("Vista: Agregada")
+        assert chips.get_by_role("button", name="Quitar filtro Vista").count() == 1
         assert not errors, errors
     finally:
         page.close()

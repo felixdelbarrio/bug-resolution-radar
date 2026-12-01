@@ -18,6 +18,7 @@ type Props = {
   all: RadarFilterValues;
   onChange: (values: RadarFilterValues, action?: string) => void;
   alwaysChips?: string[];
+  excludeWhen?: RadarFilterExclusions;
   disabled?: boolean;
   hideAll?: boolean;
 };
@@ -89,7 +90,8 @@ export function DashboardFilters(props: Props) {
       commit: (values, action) => latest.current.onChange(values, action),
       prepare: syncFields,
       choose: (_key, selected, value) => selected.includes(value) ? selected.filter(item => item !== value) : [...selected, value],
-      alwaysChips: latest.current.alwaysChips
+      alwaysChips: latest.current.alwaysChips,
+      excludeWhen: latest.current.excludeWhen
     });
     return () => {
       controller.current?.close();

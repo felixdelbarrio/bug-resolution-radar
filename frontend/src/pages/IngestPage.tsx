@@ -312,7 +312,7 @@ function IngestSourceTable({
 
 export function IngestPage() {
   const queryClient = useQueryClient();
-  const { workspace, dashboardState } = useOutletContext<ShellContextValue>();
+  const { workspace, workspaceReady, dashboardState } = useOutletContext<ShellContextValue>();
   const commonQueryOptions = {
     staleTime: 45_000,
     gcTime: 300_000,
@@ -648,6 +648,7 @@ export function IngestPage() {
       <section className="page-stack">
         {ingestNavigation}
         <DataTransferPanel
+          scopeReady={workspaceReady}
           exportScope={{
             country: workspace?.selectedCountry ?? dashboardState.params.country,
             scopeMode,

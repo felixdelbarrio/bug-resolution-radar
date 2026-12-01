@@ -118,6 +118,9 @@ function _contactCenterEnabledCountries_(manifest) {
     try {
       const record = _snapshotRecordById_(scope.snapshotId, true);
       const header = _snapshotHeader_(record);
+      // A one-source country rollup can have the same key as an individual source.
+      // The materialized scope mode, not the key suffix, identifies its view.
+      scope.scopeMode = header.scope && header.scope.scopeMode || '';
       scope.contactCenterEnabled = _snapshotContactCenterEnabled_(header);
       // Never expose the legacy aggregate link when segmentation is enabled.
       if (header.semantics && header.semantics.contactCenterEnabled === true) {

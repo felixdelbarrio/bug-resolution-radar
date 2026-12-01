@@ -2,7 +2,7 @@
 const RADAR = Object.freeze({
   appName: 'Bug Resolution Radar',
   corporateBrand: 'BBVA Banca de Empresas e Instituciones',
-  appVersion: '2026.12.01.1',
+  appVersion: '2026.12.01.2',
   contractVersion: '8.2.0',
   projectionContract: 'bug-resolution-radar-cloud-projection',
   projectionVersion: 4,
