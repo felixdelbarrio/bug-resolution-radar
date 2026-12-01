@@ -46,7 +46,7 @@ export function ContactCenterPymePage({ countries }: { countries: string[] }) {
     ? selection
     : countries.includes("Argentina") ? "Argentina" : countries[0] ?? "";
   if (!country) {
-    return <section className="surface-panel empty-panel">No hay geografías configuradas.</section>;
+    return <section className="panel empty-panel">No hay geografías configuradas.</section>;
   }
   return <CountryEditor key={country} country={country} countries={countries} onCountryChange={setSelection} />;
 }
@@ -127,7 +127,7 @@ function CountryEditor({ country, countries, onCountryChange }: {
 
   return (
     <section className="page-stack">
-      <section className="surface-panel page-stack">
+      <section className="panel page-stack">
         <div className="panel-head">
           <div>
             <p className="section-kicker">Configuración</p>
@@ -157,9 +157,9 @@ function CountryEditor({ country, countries, onCountryChange }: {
           {config.error.message} <button type="button" className="secondary-button"
             onClick={() => void config.refetch()}>Reintentar</button>
         </section>
-      ) : !draft ? <section className="surface-panel empty-panel">Cargando configuración...</section> : (
-        <section className="surface-card page-stack">
-          <div className="section-head">
+      ) : !draft ? <section className="panel empty-panel">Cargando configuración...</section> : (
+        <section className="panel-card page-stack">
+          <div className="content-heading">
             <div>
               <h3>Operadores</h3>
               <p>{draft.people.length} registros · {draft.enabled ? "Habilitado" : "Deshabilitado"}</p>
@@ -180,7 +180,7 @@ function CountryEditor({ country, countries, onCountryChange }: {
               </tr></thead>
               <tbody>
                 {draft.people.map((person, index) => (
-                  <tr key={person.draftKey} style={{ borderTop: "1px solid var(--bbva-border)" }}>
+                  <tr key={person.draftKey} style={{ borderTop: "1px solid var(--color-primary-border)" }}>
                     {([ ["legajo", "Usuario", 80], ["name", "Nombre y apellido", 200], ["mail", "Mail", 254] ] as const).map(([field, label, maxLength]) => (
                       <td key={field} style={{ padding: 8 }}>
                         <label className="field">

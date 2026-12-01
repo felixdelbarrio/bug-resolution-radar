@@ -14,7 +14,7 @@ function source(name) {
   return readFileSync(resolve(APPS_SCRIPT, name), "utf8");
 }
 
-function designTokenMarkup() {
+function bootstrapMarkup() {
   const markup = new vm.Script(
     `${source("00_Config.gs")}\n${source("99_Core.gs")}\n${source("60_WebApp.gs")}\n_clientBootstrapMarkup_('')`
   ).runInNewContext({});
@@ -271,7 +271,7 @@ function localRuntimeMarkup() {
   };
   const mocks = {
     getBootstrap: () => bootstrap,
-    queryDashboard: (request) => ({ ...dashboard(request), scopeKey: request.scopeKey }),
+    queryDashboard: (request) => ({ ...dashboard(request), scopeKey: request.scopeKey, contactCenter: request.contactCenter || "" }),
     recordAnalyticsEvents: (events) => ({ accepted: Array.isArray(events) ? events.length : 0 }),
     getIssueDetail: () => issue,
     getPeriodReportStatus: (scopeKey, contactCenter = "") => ({
@@ -422,7 +422,7 @@ function localRuntimeMarkup() {
   return `<script>
   window.Plotly = {
     react(node) {
-      node.innerHTML = '<div style="display:grid;place-items:center;height:100%;color:var(--bbva-text-muted)">Gráfico Plotly simulado localmente</div>';
+      node.innerHTML = '<div style="display:grid;place-items:center;height:100%;color:var(--color-primary-text-secondary)">Gráfico Plotly simulado localmente</div>';
     },
     purge() {}
   };
@@ -462,7 +462,7 @@ function localRuntimeMarkup() {
 
 export function renderWebapp() {
   let html = source("Index.html");
-  html = html.replace(/<\?!=\s*_clientBootstrapMarkup_\([^)]*\)\s*\?>/, designTokenMarkup());
+  html = html.replace(/<\?!=\s*_clientBootstrapMarkup_\([^)]*\)\s*\?>/, bootstrapMarkup());
   html = html.replace(/<\?!=\s*_include_\('([^']+)'\);\s*\?>/g, (_match, name) => source(`${name}.html`));
   html = html.replace("</head>", `${localRuntimeMarkup()}</head>`);
   if (/<\?[!=]?/.test(html)) {

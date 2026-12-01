@@ -17,12 +17,10 @@ import {
   type KanbanPayload,
   type NotePayload,
   type NoteListPayload,
-  type TrendDetailPayload,
-  type WorkspaceData
+  type TrendDetailPayload
 } from "../lib/api";
 import type { ShellContextValue } from "../components/AppShell";
 import { ChartFigure } from "../components/ChartFigure";
-import { DashboardFilters } from "../components/DashboardFilters";
 import { InsightsPanel } from "../components/InsightsPanel";
 import { IssuesPanel } from "../components/IssuesPanel";
 import { KanbanBoard } from "../components/KanbanBoard";
@@ -85,7 +83,7 @@ function focusCardActionLabel(
 
 function EmptyState({ title, description }: { title: string; description: string }) {
   return (
-    <section className="surface-panel empty-panel">
+    <section className="panel empty-panel">
       <h3>{title}</h3>
       <p>{description}</p>
     </section>
@@ -105,7 +103,8 @@ export function DashboardPage() {
     workspaceLoading,
     workspaceRefreshing,
     dashboardState,
-    themeMode
+    themeMode,
+    setInsightFilterData
   } =
     useOutletContext<ShellContextValue>();
   const queryClient = useQueryClient();
@@ -229,27 +228,6 @@ export function DashboardPage() {
       pageSize
     ]
   );
-  const filterWorkspace = useQuery({
-    queryKey: [
-      "dashboard-filter-workspace",
-      dashboardState.params.country,
-      dashboardState.params.sourceId,
-      dashboardState.params.scopeMode,
-      dashboardState.params.contactCenter
-    ],
-    queryFn: () =>
-      fetchJson<WorkspaceData>("/api/workspace", {
-        country: dashboardState.params.country,
-        sourceId: dashboardState.params.sourceId,
-        scopeMode: dashboardState.params.scopeMode,
-        contactCenter: dashboardState.params.contactCenter
-      }),
-    enabled:
-      scopeReady &&
-      (activePanel === "issues" || activePanel === "kanban"),
-    ...commonQueryOptions
-  });
-  const issueWorkspace = filterWorkspace.data ?? workspace;
   useEffect(() => {
     if (!bootstrap?.dashboardDefaults.defaultTrendChartId) {
       return;
@@ -292,6 +270,11 @@ export function DashboardPage() {
     ...commonQueryOptions,
     placeholderData: undefined
   });
+
+  useEffect(() => {
+    setInsightFilterData(activePanel === "insights" && scopeReady ? intelligence.data : undefined);
+    return () => setInsightFilterData(undefined);
+  }, [activePanel, scopeReady, intelligence.data, setInsightFilterData]);
 
   const issues = useQuery({
     queryKey: ["dashboard-issues", issuesPanelQueryParams],
@@ -528,7 +511,7 @@ export function DashboardPage() {
       <section className="page-stack">
         <section className="overview-kpi-grid">
           {overview.data.overviewKpis.map((kpi) => (
-            <article className="kpi-card" key={kpi.label}>
+            <article className="metric-card" key={kpi.label}>
               <span>{kpi.label}</span>
               <strong>{kpi.value}</strong>
               <small>{kpi.hint}</small>
@@ -608,21 +591,7 @@ export function DashboardPage() {
 
     return (
       <section className="page-stack">
-        <section className="surface-panel trend-shell">
-          <label className="field trend-selector-field">
-            <span>Gráfico</span>
-            <select
-              value={trendChartId}
-              onChange={(event) => dashboardState.update({ trendChart: event.target.value })}
-            >
-              {(bootstrap?.chartsCatalog ?? []).map((chart) => (
-                <option key={chart.id} value={chart.id}>
-                  {chart.label}
-                </option>
-              ))}
-            </select>
-          </label>
-
+        <section className="panel trend-shell">
           {trendDetail.data.adaptedForTerminal ? (
             <p className="trend-inline-caption">
               Vista adaptada al estado finalista seleccionado: el gráfico conserva incidencias finalizadas para no perder señal.
@@ -720,9 +689,7 @@ export function DashboardPage() {
       <InsightsPanel
         data={intelligence.data}
         params={{
-          insightsTab: dashboardState.params.insightsTab,
-          insightsViewMode: dashboardState.params.insightsViewMode,
-          insightsStatusManual: dashboardState.params.insightsStatusManual
+          insightsTab: dashboardState.params.insightsTab
         }}
         queryParams={sharedScopeParams}
         onChange={dashboardState.update}
@@ -746,15 +713,6 @@ export function DashboardPage() {
 
     return (
       <section className="page-stack">
-        <DashboardFilters
-          filterOptions={issueWorkspace?.filterOptions}
-          status={dashboardState.params.status}
-          priority={dashboardState.params.priority}
-          assignee={dashboardState.params.assignee}
-          functionality={dashboardState.params.functionality}
-          quincenalScope={dashboardState.params.quincenalScope}
-          onChange={dashboardState.update}
-        />
         <IssuesPanel
           rows={issues.data?.rows ?? []}
           total={issues.data?.total ?? 0}
@@ -763,7 +721,6 @@ export function DashboardPage() {
           view={dashboardState.params.issuesView}
           sortCol={dashboardState.params.issueSortCol}
           sortDir={dashboardState.params.issueSortDir}
-          issueLikeQuery={dashboardState.params.issueLikeQuery}
           queryParams={issueExportParams(dashboardState.params, darkMode)}
           isRefreshing={issues.isFetching || workspaceRefreshing}
           onOpenIssue={openIssue}
@@ -788,15 +745,6 @@ export function DashboardPage() {
 
     return (
       <section className="page-stack">
-        <DashboardFilters
-          filterOptions={issueWorkspace?.filterOptions}
-          status={dashboardState.params.status}
-          priority={dashboardState.params.priority}
-          assignee={dashboardState.params.assignee}
-          functionality={dashboardState.params.functionality}
-          quincenalScope={dashboardState.params.quincenalScope}
-          onChange={dashboardState.update}
-        />
         <KanbanBoard
           columns={kanban.data ?? []}
           onOpenIssue={openIssue}

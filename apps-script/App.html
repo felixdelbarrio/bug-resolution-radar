@@ -109,10 +109,19 @@ const App = (() => {
     'workspaceCountry',
     'workspaceContactCenterField',
     'workspaceContactCenter',
-    'workspaceRollup',
-    'workspaceRollupCaption',
-    'workspaceSource'
+    'workspaceSourceField',
+    'workspaceSource',
+    'scopeFilters',
+    'sectionTitle',
+    'sectionRationale',
+    'trendFilterField',
+    'trendChart',
+    'insightFilterField',
+    'insightsSelection',
+    'biaLogo',
+    'footer-version'
   ]);
+  let scopeFilters;
   const view = () => $('routeView');
   const isShared = () => Boolean(state.sharedToken);
   const isAdmin = () => Boolean(
@@ -317,38 +326,46 @@ const App = (() => {
     } catch (_) {}
   }
 
+  const sections = {
+    overview: ['Resumen', 'Visión global de las incidencias, su estado y evolución.'],
+    insights: ['Insights', 'Lectura ejecutiva de la evolución, funcionalidades e incidencias.'],
+    trends: ['Tendencias', 'Evolución y distribución de las incidencias en el tiempo.'],
+    issues: ['Issues', 'Consulta y seguimiento del detalle de las incidencias.'],
+    kanban: ['Kanban', 'Seguimiento de las incidencias por estado.'],
+    notes: ['Notas', 'Consulta y gestión de las notas de seguimiento.'],
+    settings: ['Administración', 'Preferencias y configuración del radar.'],
+    reports: ['Informes', 'Presentación y newsletter del alcance publicado.'],
+    import: ['Ingesta', 'Publicación de snapshots del escritorio.']
+  };
+  function navigationIcon(key) {
+    return window.RadarBrand.icons[key] || UI.icon(({ kanban:'spherica-database', notes:'digital-press', reports:'presentation', import:'spherica-down-cloud' })[key] || 'presentation');
+  }
   function setActionIcons() {
     const reports = document.querySelector('[data-route="reports"]');
     const ingest = document.querySelector('[data-route="import"]');
-    const settings = document.querySelector('[data-route="settings"]');
     if (reports) {
       const adminReports = isAdmin() && !isShared();
-      reports.innerHTML = UI.icon('presentation');
+      reports.innerHTML = UI.icon('presentation') + '<span>Informes</span>';
       reports.title = adminReports ? 'Newsletter del ámbito completo' : 'Presentación del ámbito completo';
-      reports.setAttribute(
-        'aria-label',
-        adminReports ? 'Probar o enviar newsletter' : 'Abrir presentación publicada'
-      );
+      reports.setAttribute('aria-label', adminReports ? 'Probar o enviar newsletter' : 'Abrir presentación publicada');
     }
-    if (ingest) ingest.innerHTML = UI.icon('spherica-down-cloud');
-    if (settings) settings.innerHTML = UI.icon('spherica-simulator');
+    if (ingest) ingest.innerHTML = UI.icon('spherica-down-cloud') + '<span>Ingesta</span>';
     $('themeToggle').innerHTML = UI.icon(state.dark ? 'sun' : 'moon');
+    $('themeToggle').setAttribute('aria-label', state.dark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro');
   }
 
   function syncNavigation() {
-    document.querySelectorAll('[data-panel]').forEach(button => {
-      button.classList.toggle(
-        'workspace-tab-active',
-        state.route === 'dashboard' && button.dataset.panel === state.panel
-      );
+    document.querySelectorAll('.main-nav .nav-button').forEach(button => {
+      const active = button.dataset.panel ? state.route === 'dashboard' && button.dataset.panel === state.panel : button.dataset.route === state.route;
+      button.classList.toggle('active', active);
+      if (active) button.setAttribute('aria-current','page'); else button.removeAttribute('aria-current');
     });
-    document.querySelectorAll('[data-route]').forEach(button => {
-      button.classList.toggle(
-        'workspace-action-active',
-        button.dataset.route === state.route
-      );
-    });
+    const key = state.route === 'dashboard' ? state.panel : state.route;
+    const [label, rationale] = sections[key] || sections.overview;
+    $('sectionTitle').innerHTML = '<span class="icon" aria-hidden="true">' + navigationIcon(key) + '</span> ' + UI.escape(label);
+    $('sectionRationale').textContent = rationale;
     setActionIcons();
+    syncViewFilters();
   }
 
   function countryScopes(country) {
@@ -359,60 +376,81 @@ const App = (() => {
     return scopes.find(scope => String(scope.scopeKey || '').endsWith('::*')) || null;
   }
 
+  function filterValues() {
+    return { scope: state.scopeKey, contactCenter: state.contactCenter, trendChart: state.trendChart, insightsId: state.insightsId };
+  }
+  function initialFilterValues() {
+    // Scope cannot be cleared: the cloud serves only explicitly authorized snapshots.
+    return { ...filterValues(), contactCenter: isShared() ? (state.bootstrap.initialState.contactCenter || 'PYME') : 'PYME', trendChart: 'timeseries', insightsId: 'evolution' };
+  }
+  function syncFilterToolbar() {
+    const visible = [...$('scopeFilters').querySelectorAll('.filter-field')].some(field => !field.hidden);
+    $('scopeFilters').hidden = !visible;
+    if (scopeFilters) { scopeFilters.refresh(); scopeFilters.render(); }
+  }
+  function syncViewFilters() {
+    const trends = state.route === 'dashboard' && state.panel === 'trends' && state.dashboard && state.dashboard.trends;
+    const insights = state.route === 'dashboard' && state.panel === 'insights' && state.dashboard && state.dashboard.insights;
+    const catalog = trends ? trends.chartCatalog || trends.catalog || [] : [];
+    const tabs = insights ? insights.tabs || [] : [];
+    $('trendFilterField').hidden = !catalog.length;
+    $('insightFilterField').hidden = !tabs.length;
+    $('trendChart').innerHTML = catalog.map(item => `<option value="${UI.escape(item.id)}">${UI.escape(item.title || item.label || item.id)}</option>`).join('');
+    $('insightsSelection').innerHTML = tabs.map(item => `<option value="${UI.escape(item.id)}">${UI.escape(item.label || item.id)}</option>`).join('');
+    if (trends && trends.selectedChartId) state.trendChart = trends.selectedChartId;
+    if (insights && insights.activeTab) state.insightsId = insights.activeTab;
+    $('trendChart').value = state.trendChart;
+    $('insightsSelection').value = state.insightsId;
+    syncFilterToolbar();
+  }
+  async function commitFilters(values, action) {
+    const active = currentScope();
+    if (!active) return;
+    const scope = isAdmin() && !isShared() && countryScopes(active.country).find(item => item.scopeKey === values.scope);
+    if (scope) state.scopeKey = scope.scopeKey;
+    if (active.contactCenterEnabled === true) state.contactCenter = values.contactCenter === 'BEI' ? 'BEI' : 'PYME';
+    const availableCharts = [...$('trendChart').options].map(option => option.value);
+    const availableInsights = [...$('insightsSelection').options].map(option => option.value);
+    if (availableCharts.includes(values.trendChart) && values.trendChart !== state.trendChart) {
+      state.trendChart = values.trendChart;
+      trackEvent('trend_chart_selected', {chartId: state.trendChart});
+    }
+    if (availableInsights.includes(values.insightsId) && values.insightsId !== state.insightsId) {
+      state.insightsId = values.insightsId;
+      trackEvent('insights_section_selected', {insightsId: state.insightsId});
+    }
+    state.page = 1;
+    const epoch = ++state.navigationEpoch;
+    await refreshScopeSelection(epoch);
+  }
   function syncScope() {
     const scopes = state.bootstrap.scopes || [];
     const active = currentScope() || scopes[0] || {};
     const countries = [...new Set(scopes.map(scope => scope.country).filter(Boolean))];
-    const countryField = document.querySelector('.workspace-country-field');
-    countryField.classList.toggle('hidden', isShared() || countries.length <= 1);
-    $('workspaceCountry').innerHTML = countries.map(country => (
-      `<option value="${UI.escape(country)}" ${country === active.country ? 'selected' : ''}>` +
-      `${UI.escape(country)}</option>`
-    )).join('') || '<option value="">Sin ámbitos publicados</option>';
-
+    const countryField = $('workspaceCountry');
+    countryField.classList.toggle('hidden', isShared() || !countries.length);
+    countryField.innerHTML = countries.map(country => {
+      const flag = window.RadarBrandCountry(country);
+      return `<button type="button" class="geography-tab" data-country="${UI.escape(country)}" aria-pressed="${country === active.country}" ${isShared() || countries.length <= 1 ? 'disabled' : ''}>${flag ? `<img class="radar-flag" alt="" src="${flag}">` : ''}${UI.escape(country)}</button>`;
+    }).join('');
     const contactCenterEnabled = active.contactCenterEnabled === true;
-    if (!contactCenterEnabled || state.contactCenterCountry !== active.country) {
-      state.contactCenter = 'PYME';
-    }
+    if (!contactCenterEnabled) state.contactCenter = 'PYME';
     state.contactCenterCountry = contactCenterEnabled ? active.country : '';
-    $('workspaceContactCenterField').classList.toggle('hidden', !contactCenterEnabled);
-    $('workspaceContactCenter').disabled = !contactCenterEnabled;
+    $('workspaceContactCenterField').hidden = !contactCenterEnabled;
     $('workspaceContactCenter').value = state.contactCenter;
-    $('scopeBar').classList.toggle('has-contact-center', contactCenterEnabled);
     document.querySelectorAll('[data-contact-center-panel]').forEach(button => button.classList.toggle('hidden', !contactCenterEnabled));
     if (!contactCenterEnabled && ['kanban', 'notes'].includes(state.panel)) state.panel = 'overview';
-    $('scopeBar').classList.toggle('has-visible-country', !countryField.classList.contains('hidden'));
-
     const related = countryScopes(active.country);
-    const aggregate = aggregateScope(related);
-    const individual = related.filter(scope => scope !== aggregate);
-    const rollup = Boolean(aggregate && active.scopeKey === aggregate.scopeKey);
-    $('workspaceRollup').checked = rollup;
-    $('workspaceRollup').disabled = !isAdmin() || isShared() || !aggregate;
-    $('workspaceSource').innerHTML = individual.map(scope => (
-      `<option value="${UI.escape(scope.scopeKey)}" ` +
-      `${scope.scopeKey === active.scopeKey ? 'selected' : ''}>` +
-      `${UI.escape(scope.scopeLabel)}</option>`
-    )).join('') || '<option value="">Sin vista por origen</option>';
-    $('workspaceSource').disabled = !isAdmin() || isShared() || rollup || !individual.length;
-    $('workspaceCountry').disabled = isShared() || countries.length <= 1;
-    const sourceSlot = document.querySelector('.workspace-source-slot');
-    sourceSlot.classList.toggle('hidden', rollup);
-    sourceSlot.setAttribute('aria-hidden', String(rollup));
-    const showRollupCaption = rollup && isAdmin() && !isShared();
-    $('workspaceRollupCaption').classList.toggle('hidden', !showRollupCaption);
-    $('workspaceRollupCaption').textContent = showRollupCaption
-      ? `Agregado país activo: ${active.scopeLabel || active.country}` : '';
+    $('workspaceSourceField').hidden = !isAdmin() || isShared() || !related.length;
+    $('workspaceSource').innerHTML = related.map(scope => `<option value="${UI.escape(scope.scopeKey)}">${UI.escape(scope.scopeLabel)}</option>`).join('');
+    $('workspaceSource').value = state.scopeKey;
     const banner = $('sharedScopeBanner');
     banner.classList.toggle('hidden', !isShared());
-    banner.textContent = isShared()
-      ? `Vista compartida de solo lectura · ${active.scopeLabel || ''}`
-      : '';
+    banner.textContent = isShared() ? `Vista compartida de solo lectura · ${active.scopeLabel || ''}` : '';
     $('scopeDescription').textContent = (active.scopeLabel || active.country || 'Sin ámbito') +
       (contactCenterEnabled ? ` · ${state.contactCenter}` : active.contactCenterPending ? ' · Republicar para segmentar' : '');
-    $('dataVersion').textContent = active.activatedAt
-      ? `Última importación: ${UI.formatDate(active.activatedAt)}`
-      : 'Sin importación';
+    $('dataVersion').textContent = active.activatedAt ? `Última importación: ${UI.formatDate(active.activatedAt)}` : 'Sin importación';
+    syncViewFilters();
   }
 
   function bindIssueLinks() {
@@ -431,7 +469,7 @@ const App = (() => {
       priorityTotals[priority] = Number(priorityTotals[priority] || 0) + Number(cell && cell.count || 0);
     }));
     const total = rows.reduce((sum, row) => sum + Number(row && row.count || 0), 0);
-    return `<section class="surface-panel">
+    return `<section class="panel">
       <div class="panel-head">
         <div><p class="section-kicker">Distribución estática</p><h3>${UI.escape(matrix.title || 'Estado y prioridad')}</h3></div>
         <span class="metric-chip">${UI.formatNumber(total)} issues</span>
@@ -486,17 +524,10 @@ const App = (() => {
 
   function renderTrends() {
     const data = (state.dashboard && state.dashboard.trends) || {};
-    const catalog = data.chartCatalog || data.catalog || [];
     const chart = data.chart || {};
     Charts.begin(view());
     view().innerHTML = `<section class="page-stack">
-      <section class="surface-panel trend-shell">
-        <label class="field trend-selector-field"><span>Gráfico precalculado</span>
-          <select id="trendChart">${catalog.map(item =>
-            `<option value="${UI.escape(item.id)}" ${item.id === (data.selectedChartId || state.trendChart) ? 'selected' : ''}>` +
-            `${UI.escape(item.title || item.label || item.id)}</option>`
-          ).join('')}</select>
-        </label>
+      <section class="panel trend-shell">
         ${data.adaptedForTerminal ? '<p class="trend-inline-caption">Vista adaptada al estado finalista seleccionado: el gráfico conserva incidencias finalizadas para no perder señal.</p>' : ''}
         <section class="trend-chart-block">
           <div class="trend-chart-head"><div><p class="eyebrow">${UI.escape(chart.group)}</p>
@@ -516,12 +547,6 @@ const App = (() => {
         ${data.executiveTip ? `<p class="trend-executive-tip">${UI.escape(data.executiveTip)}</p>` : ''}
       </section>
     </section>`;
-    const selector = $('trendChart');
-    if (selector) selector.addEventListener('change', async event => {
-      state.trendChart = event.target.value;
-      trackEvent('trend_chart_selected', { chartId: state.trendChart });
-      await refreshDashboard();
-    });
     Charts.mountAll(view());
   }
 
@@ -567,7 +592,7 @@ const App = (() => {
       return Object.entries(value).map(([key, item]) => {
         if (['tabs', 'combo'].includes(key)) return '';
         const rendered = renderInsightValue(item, key);
-        return rendered ? `<section class="surface-card"><h4>${UI.escape(key)}</h4>${rendered}</section>` : '';
+        return rendered ? `<section class="panel-card"><h4>${UI.escape(key)}</h4>${rendered}</section>` : '';
       }).join('');
     }
     return `<p>${UI.escape(label ? `${label}: ${value}` : value)}</p>`;
@@ -616,7 +641,7 @@ const App = (() => {
 
   function renderFinalistInsight(data, rootCause) {
     return `<section class="page-stack">
-      <section class="surface-panel finalist-hero-panel"><div><p class="section-kicker">${rootCause ? 'Labels JIRA / causa raíz' : 'Helix cerrado / JIRA pendiente'}</p><h3>${rootCause ? 'Evolutivos para solucionar causas raíces' : 'Impacto en backlog por estados finalistas'}</h3></div></section>
+      <section class="panel finalist-hero-panel"><div><p class="section-kicker">${rootCause ? 'Labels JIRA / causa raíz' : 'Helix cerrado / JIRA pendiente'}</p><h3>${rootCause ? 'Evolutivos para solucionar causas raíces' : 'Impacto en backlog por estados finalistas'}</h3></div></section>
       <div class="ops-kpi-grid-react">${(data.kpis || []).map(item => `<article class="mini-kpi-card" data-tone="risk"><span>${UI.escape(item.label)}</span><strong>${UI.escape(item.value)}</strong><small>${UI.escape(item.detail)}</small></article>`).join('')}</div>
       ${(data.groups || []).map(group => `<details class="insight-detail-block finalist-discrepancy-block" data-tone="flow">
         <summary><span class="finalist-summary-main"><span class="finalist-summary-title">${group.helixUrl
@@ -638,19 +663,6 @@ const App = (() => {
       <p class="inline-caption">Top 3 más antiguas</p>
       ${issueList(card.oldestIssues || [])}</details>`
     ).join('')}</section>`;
-  }
-
-  async function openInsight(insightsId) {
-    if (!insightsId || insightsId === state.insightsId) return;
-    const epoch = ++state.navigationEpoch;
-    state.insightsId = insightsId;
-    document.querySelectorAll('[data-insight-id]').forEach(button => {
-      button.classList.toggle('subtab-button-active', button.dataset.insightId === insightsId);
-      button.disabled = true;
-    });
-    trackEvent('insights_section_selected', { insightsId: insightsId });
-    await refreshDashboard(epoch);
-    schedulePreferenceSave();
   }
 
   function evolutionValue(value, unit) {
@@ -679,27 +691,27 @@ const App = (() => {
     const fortnight = evolution.fortnight || { current: {}, previous: {}, kpis: [] };
     const period = evolution.period || { focus: [] };
     if (evolution.hasData === false) {
-      return `<section class="page-stack execution-evolution"><section class="surface-panel evolution-hero" data-tone="neutral">
+      return `<section class="page-stack execution-evolution"><section class="panel evolution-hero" data-tone="neutral">
         <div><p class="section-kicker">Lectura ejecutiva</p><h3>${UI.escape(executive.title)}</h3><p>${UI.escape(executive.summary)}</p></div>
         <span class="metric-chip">Actualizado ${UI.escape(evolution.referenceDate)}</span>
       </section></section>`;
     }
     return `<section class="page-stack execution-evolution">
-      <section class="surface-panel evolution-hero" data-tone="${UI.escape(executive.tone || 'neutral')}">
+      <section class="panel evolution-hero" data-tone="${UI.escape(executive.tone || 'neutral')}">
         <div><p class="section-kicker">Lectura ejecutiva</p><h3>${UI.escape(executive.title)}</h3><p>${UI.escape(executive.summary)}</p></div>
         <span class="metric-chip">Actualizado ${UI.escape(evolution.referenceDate)}</span>
       </section>
       <section class="page-stack"><div class="panel-head"><div><p class="section-kicker">Año en curso</p><h3>${UI.escape(annual.label)}</h3></div></div>
         <div class="evolution-kpi-grid">${(annual.kpis || []).map(metric => `<article class="evolution-kpi" data-tone="${UI.escape(metric.tone)}"><span>${UI.escape(metric.label)}</span><strong>${UI.escape(evolutionValue(metric.current, metric.unit))}</strong><small>${metric.previous == null ? 'Acumulado del año' : 'Inicio: ' + UI.escape(evolutionValue(metric.previous, metric.unit)) + ' · ' + UI.escape(evolutionDelta(metric.delta, metric.unit))}</small></article>`).join('')}</div>
       </section>
-      <section class="surface-panel page-stack"><div class="panel-head"><div><p class="section-kicker">Quincena contra quincena</p><h3>${UI.escape(fortnight.current.label)} vs ${UI.escape(fortnight.previous.label)}</h3></div></div>
+      <section class="panel page-stack"><div class="panel-head"><div><p class="section-kicker">Quincena contra quincena</p><h3>${UI.escape(fortnight.current.label)} vs ${UI.escape(fortnight.previous.label)}</h3></div></div>
         <div class="evolution-comparison-grid">${(fortnight.kpis || []).map(metric => `<article class="evolution-comparison-card" data-tone="${UI.escape(metric.tone)}"><span>${UI.escape(metric.label)}</span><strong>${UI.escape(evolutionValue(metric.current, metric.unit))}</strong><small>Antes ${UI.escape(evolutionValue(metric.previous, metric.unit))} · ${UI.escape(evolutionDelta(metric.delta, metric.unit))}</small></article>`).join('')}</div>
       </section>
-      <section class="surface-panel page-stack"><div class="panel-head"><div><p class="section-kicker">Qué ha pasado en el periodo</p><h3>${UI.escape(period.label)}</h3></div></div>
+      <section class="panel page-stack"><div class="panel-head"><div><p class="section-kicker">Qué ha pasado en el periodo</p><h3>${UI.escape(period.label)}</h3></div></div>
         <p class="evolution-period-summary">${UI.escape(period.summary)}</p>
         ${(period.focus || []).length ? `<div class="recommendation-card"><strong>Focos generales de ejecución</strong><ul class="signal-list">${period.focus.map(line => `<li>${UI.escape(line)}</li>`).join('')}</ul></div>` : ''}
       </section>
-      <section class="surface-panel page-stack"><div class="panel-head"><div><p class="section-kicker">Evolución anual</p><h3>Cortes quincenales</h3></div></div>
+      <section class="panel page-stack"><div class="panel-head"><div><p class="section-kicker">Evolución anual</p><h3>Cortes quincenales</h3></div></div>
         <div class="evolution-timeline" role="table"><div class="evolution-timeline-row evolution-timeline-head"><span>Quincena</span><span>Backlog</span><span>Media abierta</span><span>Δ backlog</span><span>Creadas</span><span>Cerradas</span><span>Resolución media</span><span>&gt;30 días</span></div>${(evolution.timeline || []).map(row => `<div class="evolution-timeline-row"><span>${UI.escape(row.label)}</span><strong>${UI.formatNumber(row.backlogEnd)}</strong><span>${UI.escape(evolutionValue(row.averageOpen, 'average'))}</span><span data-tone="${row.backlogDelta < 0 ? 'positive' : row.backlogDelta > 0 ? 'negative' : 'neutral'}">${row.backlogDelta > 0 ? '+' : ''}${UI.formatNumber(row.backlogDelta)}</span><span>${UI.formatNumber(row.created)}</span><span>${UI.formatNumber(row.closed)}</span><span>${UI.escape(row.resolutionDays == null ? '—' : evolutionValue(row.resolutionDays, 'days'))}</span><span>${UI.formatNumber(row.aged30Open)}</span></div>`).join('')}</div>
       </section>
     </section>`;
@@ -707,7 +719,6 @@ const App = (() => {
 
   function renderInsights() {
     const data = (state.dashboard && state.dashboard.insights) || {};
-    const tabs = data.tabs || [];
     Charts.begin(view());
     let body = '';
     if (data.executionEvolution && data.activeTab === 'evolution') {
@@ -743,16 +754,8 @@ const App = (() => {
       else body = renderInsightValue(selected);
     }
     view().innerHTML = `<section class="page-stack">
-      <section class="surface-panel insights-tabs-shell">
-        <nav class="subtab-strip" aria-label="Navegación de insights">${tabs.map(tab =>
-          `<button class="subtab-button ${tab.id === (data.activeTab || state.insightsId) ? 'subtab-button-active' : ''}" data-insight-id="${UI.escape(tab.id)}" type="button">${UI.escape(tab.label || tab.id)}</button>`
-        ).join('')}</nav>
-      </section>
       ${body || UI.empty('Sin racional materializado', 'El escritorio no publicó contenido para esta sección.')}
     </section>`;
-    document.querySelectorAll('[data-insight-id]').forEach(button => {
-      button.addEventListener('click', () => openInsight(button.dataset.insightId));
-    });
     document.querySelectorAll('[data-duplicate-mode]').forEach(button => {
       button.addEventListener('click', () => {
         state.duplicateMode = button.dataset.duplicateMode;
@@ -770,7 +773,7 @@ const App = (() => {
     const materializedTotal = Number(data.totalRows == null ? data.total : data.totalRows);
     const total = Math.max(0, materializedTotal);
     const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
-    const controls = `<section class="surface-panel issues-controls">
+    const controls = `<section class="panel issues-controls">
       <div><strong>${UI.formatNumber(total)}</strong><span> incidencias precalculadas</span></div>
       <div class="soft-toggle-row">
         <button id="issuesCards" class="soft-toggle-button ${state.issuesView === 'Cards' ? 'soft-toggle-button-active' : ''}" type="button">Cards</button>
@@ -778,7 +781,7 @@ const App = (() => {
       </div>
     </section>`;
     const cards = `<section class="issues-card-stack">${rows.map(row =>
-      `<article class="surface-card issue-card">
+      `<article class="panel-card issue-card">
         <div class="issue-card-button">
           <div class="issue-card-head">${UI.issueKey(row)}<span>${UI.escape(row.source_alias || row.country)}</span></div>
           <h3>${UI.escape(row.summary)}</h3>
@@ -790,7 +793,7 @@ const App = (() => {
         </div>
       </article>`
     ).join('')}</section>`;
-    const table = `<section class="surface-card issues-table-shell"><div class="table-wrap">
+    const table = `<section class="panel-card issues-table-shell"><div class="table-wrap">
       <table class="issues-table"><thead><tr><th>Issue</th><th>Resumen</th><th>Estado</th><th>Priority</th><th>Asignado</th><th>Actualizada</th></tr></thead>
       <tbody>${rows.map(row => `<tr>
         <td>${UI.issueKey(row)}</td>
@@ -835,7 +838,7 @@ const App = (() => {
     Charts.begin(view());
     view().innerHTML = columns.length ? `<section class="page-stack">
       <div class="panel-head"><div><h3>Kanban · ${UI.escape(state.contactCenter)}</h3><p class="minor-copy">Estado al publicar el snapshot.</p></div></div>
-      <div class="contact-center-kanban">${columns.map(column => `<article class="surface-card">
+      <div class="contact-center-kanban">${columns.map(column => `<article class="panel-card">
         <h4>${UI.chip(column.status)} · ${UI.formatNumber(column.count)}</h4>
         ${issueList(column.items || [])}
       </article>`).join('')}</div></section>` : UI.empty('Sin incidencias abiertas', 'No hay incidencias Kanban en este segmento.');
@@ -845,9 +848,9 @@ const App = (() => {
   function renderNotes() {
     const rows = (state.dashboard && state.dashboard.notes) || [];
     Charts.begin(view());
-    view().innerHTML = `<section class="page-stack"><div class="surface-panel panel-head"><div>
+    view().innerHTML = `<section class="page-stack"><div class="panel panel-head"><div>
       <h3>Notas · ${UI.escape(state.contactCenter)}</h3><p class="minor-copy">Solo lectura · ${UI.formatNumber(rows.length)} incidencias con notas al publicar.</p>
-      </div></div>${rows.length ? rows.map(row => `<article class="surface-card notes-index-card"><div>
+      </div></div>${rows.length ? rows.map(row => `<article class="panel-card notes-index-card"><div>
         <h4>${UI.issueKey(row)} · ${UI.escape(row.summary)}</h4>
         <div class="issue-card-meta">${UI.chip(row.status)} ${UI.chip(row.priority, 'priority')}</div>
         <p class="contact-center-note">${UI.escape(row.note)}</p></div></article>`).join('') : UI.empty('Sin notas', 'No hay notas publicadas para este segmento.')}</section>`;
@@ -855,6 +858,7 @@ const App = (() => {
   }
 
   function renderCurrent() {
+    syncViewFilters();
     if (state.panel === 'overview') renderOverview();
     else if (state.panel === 'insights') renderInsights();
     else if (state.panel === 'trends') renderTrends();
@@ -983,11 +987,11 @@ const App = (() => {
     const epoch = state.navigationEpoch;
     state.lastPeriodReport = null;
     view().innerHTML = `<section class="page-stack">
-      <section class="surface-panel report-intro"><div>
+      <section class="panel report-intro"><div>
         <p class="section-kicker">Reports</p><h3>Presentación y newsletter</h3>
         <p class="minor-copy">${state.contactCenterCountry ? `Informe y newsletter exclusivos de ${UI.escape(state.contactCenter)}.` : 'Informe y newsletter del ámbito completo.'} GPC conserva el PPTX autoritativo del escritorio.</p>
       </div></section>
-      <section class="surface-panel"><div id="periodReportResult">Consultando snapshot…</div></section>
+      <section class="panel"><div id="periodReportResult">Consultando snapshot…</div></section>
     </section>`;
     try {
       const status = await RPC.call('getPeriodReportStatus', state.scopeKey, state.contactCenterCountry ? state.contactCenter : '');
@@ -1017,7 +1021,7 @@ const App = (() => {
     const administration = state.bootstrap.administration || {};
     if (!administration.importReady) {
       view().innerHTML = `<section class="page-stack">
-        <section class="surface-panel transfer-hero"><div class="transfer-hero-copy">
+        <section class="panel transfer-hero"><div class="transfer-hero-copy">
           <span class="transfer-eyebrow">Configuración obligatoria</span>
           <h2>Define primero la carpeta de informes</h2>
           <p>La ingesta permanece bloqueada hasta que exista una carpeta de Google Drive con permiso de escritura para conservar el PPTX y crear la presentación nativa.</p>
@@ -1033,12 +1037,12 @@ const App = (() => {
       return;
     }
     view().innerHTML = `<section class="page-stack">
-      <section class="surface-panel transfer-hero"><div class="transfer-hero-copy">
+      <section class="panel transfer-hero"><div class="transfer-hero-copy">
         <span class="transfer-eyebrow">Entrada controlada</span>
         <h2>Publicar snapshot del escritorio</h2>
         <p>Solo se admite el traslado .brr v3 con la proyección canónica y el PPTX exacto. La activación es atómica por ámbito.</p>
       </div></section>
-      <section class="surface-panel page-stack">
+      <section class="panel page-stack">
         <form id="transferImportForm" class="upload-zone">
           <label for="transferFile"><strong>Seleccionar traslado .brr</strong><br>
           <small>Máximo ${Math.floor(Number(state.bootstrap.app.maxTransferBytes || 0) / 1048576)} MB.</small></label>
@@ -1056,7 +1060,7 @@ const App = (() => {
           </div>
         </section>` : ''}
       </section>
-      <section class="surface-panel"><div class="panel-head"><div><p class="section-kicker">Trazabilidad</p><h3>Importaciones recientes</h3></div></div><div id="runsTable">Cargando…</div></section>
+      <section class="panel"><div class="panel-head"><div><p class="section-kicker">Trazabilidad</p><h3>Importaciones recientes</h3></div></div><div id="runsTable">Cargando…</div></section>
     </section>`;
     $('transferImportForm').addEventListener('submit', async event => {
       event.preventDefault();
@@ -1181,7 +1185,7 @@ const App = (() => {
             { label: 'Presentación', value: UI.formatNumber(health.reportSlides), hint: 'diapositivas' }
           ].map(UI.kpi).join('')}
         </div>
-        <section class="surface-card page-stack">
+        <section class="panel-card page-stack">
           <h3>Versiones y accesos</h3>
           <p><strong>WebApp ${UI.escape(health.appVersion || state.bootstrap.app.version || '—')}</strong> · contrato ${UI.escape(health.contractVersion || state.bootstrap.app.contractVersion)}</p>
           <p>Generado: ${UI.escape(UI.formatDate(health.generatedAt))}</p>
@@ -1192,7 +1196,7 @@ const App = (() => {
     } else if (activeTab === 'drive') {
       const folder = consoleData.reportDriveFolder || null;
       body = `<section class="page-stack">
-        <section class="surface-card page-stack">
+        <section class="panel-card page-stack">
           <h3>Carpeta de informes</h3>
           <p class="minor-copy">Introduce el ID de la carpeta de Google Drive o pega su URL completa.</p>
           ${folder ? `<a href="${UI.escape(folder.url)}" target="_blank" rel="noopener">${UI.escape(folder.name)} ↗</a>` : '<p>Sin carpeta configurada.</p>'}
@@ -1201,7 +1205,7 @@ const App = (() => {
         </section>
       </section>`;
     } else if (activeTab === 'sources') {
-      body = `<section class="surface-card page-stack">
+      body = `<section class="panel-card page-stack">
         <h3>Fuentes JIRA de la vista seleccionada</h3>
         <p class="minor-copy">Información inmutable transportada por el snapshot activo.</p>
         <div class="source-list">${(consoleData.jiraSources || []).map(source =>
@@ -1224,7 +1228,7 @@ const App = (() => {
       );
       const activeRecipients = recipients.filter(recipient => recipient.active).length;
       body = `<section class="page-stack">
-        <section class="surface-card page-stack">
+        <section class="panel-card page-stack">
           <h3>Destinatarios</h3>
           <div class="${newsletter.sender.ready ? 'newsletter-sender-ready' : 'newsletter-sender-blocked'}">
             <strong>${newsletter.sender.ready ? 'Buzón corporativo preparado' : 'Buzón corporativo pendiente'}</strong>
@@ -1244,7 +1248,7 @@ const App = (() => {
             <button class="ghost-button recipient-toggle" data-email="${UI.escape(recipient.email)}" data-report="${UI.escape(state.newsletterReportId)}" data-active="${recipient.active ? '1' : '0'}" type="button">${recipient.active ? 'Desactivar' : 'Activar'}</button></article>`
           ).join('') || '<p class="minor-copy">Todavía no hay destinatarios. Añade el primero para habilitar el envío final.</p>'}</div>
         </section>
-        <section class="surface-card page-stack"><h3>Histórico de envíos</h3>
+        <section class="panel-card page-stack"><h3>Histórico de envíos</h3>
           ${(newsletter.audit || []).map(item => `<details class="insight-detail-block">
             <summary>${UI.escape(UI.formatDate(item.createdAt))} · ${UI.escape(item.mode)} · ${UI.escape(item.status)} · ${UI.formatNumber(item.recipientCount)} destinatarios</summary>
             <p><strong>${UI.escape(item.subject)}</strong></p><pre class="audit-body">${UI.escape(item.bodyText)}</pre>
@@ -1266,7 +1270,7 @@ const App = (() => {
         report.quality.futureTimestampRowsExcluded > 0 ||
         report.quality.unversionedEvents > 0;
       body = `<section class="page-stack">
-        <section class="surface-card settings-form-grid">
+        <section class="panel-card settings-form-grid">
           <label class="field"><span>Usuario</span><select id="analyticsUser"><option value="">Todos</option>${(report.users || []).map(email =>
             `<option value="${UI.escape(email)}" ${email === state.analyticsUserEmail ? 'selected' : ''}>${UI.escape(email)}</option>`
           ).join('')}</select></label>
@@ -1292,10 +1296,10 @@ const App = (() => {
           { label: 'Latencia media', value: `${UI.formatNumber(report.summary.averageDurationMs)} ms`, hint: 'RPC y carga' },
           { label: 'Latencia p95', value: `${UI.formatNumber(report.summary.p95DurationMs)} ms`, hint: 'percentil 95' }
         ].map(UI.kpi).join('')}</div>
-        <section class="surface-card"><h3>Secciones más utilizadas</h3><div class="simple-table">${(report.panels || []).map(item =>
+        <section class="panel-card"><h3>Secciones más utilizadas</h3><div class="simple-table">${(report.panels || []).map(item =>
           `<div class="simple-table-row"><span>${UI.escape(item.label)}</span><strong>${UI.formatNumber(item.count)}</strong></div>`
         ).join('')}</div></section>
-        <section class="surface-card"><h3>Actividad reciente</h3><div class="simple-table">${(report.rows || []).slice(0, 100).map(item =>
+        <section class="panel-card"><h3>Actividad reciente</h3><div class="simple-table">${(report.rows || []).slice(0, 100).map(item =>
           `<div class="simple-table-row"><span>${UI.escape(UI.formatDate(item.eventAt))}</span><span>${UI.escape(item.userEmail)}</span><span>${UI.escape(item.eventName)}</span><span>${UI.formatNumber(item.durationMs)} ms</span></div>`
         ).join('')}</div></section>
       </section>`;
@@ -1308,7 +1312,7 @@ const App = (() => {
         resolution_hist: 'Días abiertas por prioridad'
       };
       const selected = consoleData.summaryCharts.selected || [];
-      body = `<section class="surface-card page-stack">
+      body = `<section class="panel-card page-stack">
         <h3>Tres gráficos del Resumen</h3>
         <p class="minor-copy">La selección es global y solo cambia la presentación de vistas ya materializadas.</p>
         ${Object.entries(chartLabels).map(([id, label]) =>
@@ -1319,7 +1323,7 @@ const App = (() => {
       </section>`;
     }
     view().innerHTML = `<section class="page-stack">
-      <section class="surface-panel insights-nav"><div class="soft-toggle-row">${tabs.map(tab =>
+      <section class="panel insights-nav"><div class="soft-toggle-row">${tabs.map(tab =>
         `<button class="soft-toggle-button settings-tab ${tab[0] === activeTab ? 'soft-toggle-button-active' : ''}" data-settings-tab="${tab[0]}" type="button">${tab[1]}</button>`
       ).join('')}</div></section>${body}</section>`;
 
@@ -1521,7 +1525,7 @@ const App = (() => {
 
   function showRouteLoading(label) {
     Charts.begin(view());
-    view().innerHTML = `<section class="surface-panel app-loading route-loading">
+    view().innerHTML = `<section class="panel app-loading route-loading">
       <div><div class="loading-spinner"></div><p>${UI.escape(label || 'Cargando sección…')}</p></div>
     </section>`;
   }
@@ -1538,10 +1542,9 @@ const App = (() => {
   async function openPanel(panel) {
     const epoch = ++state.navigationEpoch;
     state.route = 'dashboard';
+    if (state.panel !== panel) state.dashboard = null;
     state.panel = panel;
     state.page = 1;
-    if (panel === 'insights') state.insightsId = 'evolution';
-    if (panel === 'trends') state.trendChart = 'timeseries';
     if (panel === 'issues') state.issuesView = 'Cards';
     syncNavigation();
     const cached = state.memory.get(requestKey(requestFor()));
@@ -1616,6 +1619,7 @@ const App = (() => {
       ].filter(Boolean).join(' ');
       window.clearTimeout(window.__RADAR_STARTUP_WATCHDOG__);
       $('appTitle').textContent = bootstrap.app.name;
+      $('footer-version').textContent = bootstrap.app.version || '';
       if (isShared() && initial.contactCenter && currentScope()) {
         state.contactCenterCountry = currentScope().country;
         state.contactCenter = initial.contactCenter;
@@ -1717,38 +1721,25 @@ const App = (() => {
         else await renderSettings();
       });
     });
-    $('workspaceCountry').addEventListener('change', async event => {
+    $('workspaceCountry').addEventListener('click', async event => {
+      const button = event.target.closest('[data-country]');
+      if (!button || button.disabled || isShared()) return;
       const epoch = ++state.navigationEpoch;
-      const scopes = countryScopes(event.target.value);
+      const scopes = countryScopes(button.dataset.country);
       state.scopeKey = (aggregateScope(scopes) || scopes[0] || {}).scopeKey || '';
       state.page = 1;
       await refreshScopeSelection(epoch);
     });
-    $('workspaceContactCenter').addEventListener('change', async event => {
-      if (!state.contactCenterCountry) return;
-      const epoch = ++state.navigationEpoch;
-      state.contactCenter = event.target.value === 'BEI' ? 'BEI' : 'PYME';
-      state.page = 1;
-      await refreshScopeSelection(epoch);
+    $('biaLogo').src = window.RadarBrand.bia;
+    document.querySelectorAll('.main-nav .nav-button').forEach(button => {
+      button.querySelector('.icon').innerHTML = navigationIcon(button.dataset.panel || button.dataset.route);
     });
-    $('workspaceRollup').addEventListener('change', async event => {
-      const epoch = ++state.navigationEpoch;
-      const active = currentScope();
-      const scopes = countryScopes(active.country);
-      const aggregate = aggregateScope(scopes);
-      const individual = scopes.find(scope => scope !== aggregate);
-      state.scopeKey = event.target.checked && aggregate
-        ? aggregate.scopeKey
-        : (individual && individual.scopeKey) || (aggregate && aggregate.scopeKey) || '';
-      state.page = 1;
-      await refreshScopeSelection(epoch);
+    scopeFilters = window.RadarFilters.create($('scopeFilters'), {
+      applied: filterValues, initial: initialFilterValues, all: initialFilterValues, commit: commitFilters,
+      alwaysChips: ['scope', 'contactCenter', 'trendChart', 'insightsId']
     });
-    $('workspaceSource').addEventListener('change', async event => {
-      const epoch = ++state.navigationEpoch;
-      state.scopeKey = event.target.value;
-      state.page = 1;
-      await refreshScopeSelection(epoch);
-    });
+    // There is no unrestricted cloud snapshot; clearing scope must never imply access to all data.
+    $('scopeFilters').querySelector('[data-all]').hidden = true;
     $('themeToggle').addEventListener('click', () => setTheme(!state.dark));
     $('accessGateRetry').addEventListener('click', boot);
     $('retryButton').addEventListener('click', boot);

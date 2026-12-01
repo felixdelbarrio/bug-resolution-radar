@@ -199,7 +199,7 @@ export function NotesEditor({
 
   return (
     <section className="notes-layout">
-      <section className="surface-panel notes-composer page-stack">
+      <section className="panel notes-composer page-stack">
         <div className="panel-head">
           <div>
             <p className="section-kicker">Notas</p>
@@ -330,7 +330,7 @@ export function NotesEditor({
         </div>
       </section>
 
-      <section className="surface-card notes-index-panel page-stack">
+      <section className="panel-card notes-index-panel page-stack">
         <div className="panel-head">
           <div>
             <p className="section-kicker">Incidencias con notas</p>

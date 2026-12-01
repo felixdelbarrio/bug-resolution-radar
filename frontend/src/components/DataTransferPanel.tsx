@@ -73,7 +73,7 @@ function TransferHistory({ history }: { history?: DataTransferHistoryPayload }) 
   const operations = history?.operations ?? [];
   if (operations.length === 0) return null;
   return (
-    <section className="surface-panel page-stack">
+    <section className="panel page-stack">
       <div>
         <span className="transfer-eyebrow">Trazabilidad</span>
         <h3>Actividad reciente</h3>
@@ -149,7 +149,7 @@ export function DataTransferPanel({ exportScope }: DataTransferPanelProps) {
 
   return (
     <section className="page-stack">
-      <section className="surface-panel transfer-hero">
+      <section className="panel transfer-hero">
         <div className="transfer-hero-copy">
           <span className="transfer-eyebrow">Salida segura</span>
           <h2>La vista activa, lista para viajar</h2>
@@ -167,7 +167,7 @@ export function DataTransferPanel({ exportScope }: DataTransferPanelProps) {
         </div>
       </section>
 
-      <section className="surface-panel page-stack">
+      <section className="panel page-stack">
         <div className="transfer-action-head">
           <div>
             <h3>Crear traslado de la vista activa</h3>

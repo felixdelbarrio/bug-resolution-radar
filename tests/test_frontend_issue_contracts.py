@@ -62,7 +62,7 @@ def test_issue_links_frontend_contract_uses_external_anchor_security() -> None:
 
 def test_issues_panel_exposes_functionality_and_helix_executive_description() -> None:
     source = _frontend_file("components/IssuesPanel.tsx")
-    filters = _frontend_file("components/DashboardFilters.tsx")
+    filters = _frontend_file("components/AppShell.tsx")
     styles = _frontend_file("styles/app.css")
 
     assert '["functionality", "Funcionalidad"]' in source

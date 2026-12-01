@@ -21,102 +21,11 @@ type InsightsPanelProps = {
   data: IntelligencePayload;
   params: {
     insightsTab: string;
-    insightsViewMode: string;
-    insightsStatusManual: string;
   };
   queryParams: Record<string, string | string[] | boolean | number>;
   onChange: (patch: Record<string, string | string[]>) => void;
   onOpenIssue: (row: IssueRecord) => Promise<void>;
 };
-
-type FilterComboProps = {
-  label: string;
-  options: string[];
-  selected: string[];
-  kind?: "status" | "priority";
-  emptyLabel?: string;
-  className?: string;
-  summaryRowClassName?: string;
-  maxVisiblePills?: number;
-  onChange: (next: string[]) => void;
-};
-
-function FilterCombo({
-  label,
-  options,
-  selected,
-  kind,
-  emptyLabel = "Todos",
-  className,
-  summaryRowClassName,
-  maxVisiblePills = 2,
-  onChange
-}: FilterComboProps) {
-  const compactSummary =
-    selected.length === 0
-      ? emptyLabel
-      : selected.length <= maxVisiblePills
-        ? selected.join(" · ")
-        : `${selected.length} seleccionados`;
-  return (
-    <details className={cn("filter-combo", "insights-combo", className)}>
-      <summary className="filter-combo-summary">
-        <span>{label}</span>
-        {kind && selected.length > 0 ? (
-          <div className={cn("filter-summary-pill-row", summaryRowClassName)}>
-            {selected.slice(0, maxVisiblePills).map((item) => (
-              <span
-                key={item}
-                className="filter-summary-pill"
-                style={semanticChipStyle(item, kind)}
-              >
-                {item}
-              </span>
-            ))}
-            {selected.length > maxVisiblePills ? (
-              <span className="filter-summary-more">+{selected.length - maxVisiblePills}</span>
-            ) : null}
-          </div>
-        ) : (
-          <strong
-            className={
-              selected.length === 0 ? "filter-combo-summary-placeholder" : undefined
-            }
-          >
-            {compactSummary}
-          </strong>
-        )}
-      </summary>
-      <div className="filter-combo-menu">
-        {options.length === 0 ? <span className="filter-empty">Sin opciones</span> : null}
-        {options.map((option) => {
-          const checked = selected.includes(option);
-          return (
-            <label key={option} className="filter-check">
-              <input
-                type="checkbox"
-                checked={checked}
-                onChange={() =>
-                  onChange(
-                    checked
-                      ? selected.filter((item) => item !== option)
-                      : [...selected, option]
-                  )
-                }
-              />
-              <span
-                className={kind ? "filter-check-value filter-check-value-semantic" : "filter-check-value"}
-                style={kind ? semanticChipStyle(option, kind) : undefined}
-              >
-                {option}
-              </span>
-            </label>
-          );
-        })}
-      </div>
-    </details>
-  );
-}
 
 function issueSubtitle(issue: IssueRecord) {
   return [issue.status, issue.priority, issue.assignee].filter(Boolean).join(" · ");
@@ -200,16 +109,6 @@ function flowLabel(direction: string) {
     return "Empeorando";
   }
   return "Estable";
-}
-
-function compactViewModeLabel(value: string, fallback: string) {
-  if (value === "quincenal") {
-    return "Quincena actual";
-  }
-  if (value === "acumulada") {
-    return "Vista acumulada";
-  }
-  return fallback;
 }
 
 function formatTopicIssueCount(count: number) {
@@ -301,7 +200,7 @@ function FinalistDiscrepanciesPanel({
 
   return (
     <section className="page-stack">
-      <section className="surface-panel finalist-hero-panel">
+      <section className="panel finalist-hero-panel">
         <div>
           <p className="section-kicker">
             {isRootCause ? "Labels JIRA / causa raíz" : "Helix cerrado / JIRA pendiente"}
@@ -342,7 +241,7 @@ function FinalistDiscrepanciesPanel({
       </div>
 
       {groups.length === 0 ? (
-        <section className="surface-panel empty-panel">
+        <section className="panel empty-panel">
           <h3>
             {isRootCause ? "Sin evolutivos de causa raíz" : "Sin discrepancias finalistas"}
           </h3>
@@ -477,7 +376,6 @@ export function InsightsPanel({
   const [duplicatesView, setDuplicatesView] = useState<"title" | "heuristic">("title");
   const activeTab =
     data.tabs.find((tab) => tab.id === params.insightsTab)?.id ?? data.tabs[0]?.id ?? "evolution";
-  const combo = data.functionality.combo;
 
   function jumpToIssues(quincenalScopeLabel: string) {
     onChange({
@@ -487,37 +385,12 @@ export function InsightsPanel({
     });
   }
 
-  function handleViewModeChange(nextViewMode: string) {
-    const patch: Record<string, string | string[]> = {
-      insightsViewMode: nextViewMode
-    };
-    if (!params.insightsStatusManual) {
-      patch.insightsStatus = [];
-    }
-    onChange(patch);
-  }
-
   return (
     <section className="page-stack">
-      <section className="surface-panel insights-tabs-shell">
-        <nav className="subtab-strip" aria-label="Navegación de insights">
-          {data.tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              className={cn("subtab-button", activeTab === tab.id && "subtab-button-active")}
-              onClick={() => onChange({ insightsTab: tab.id })}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
-      </section>
-
       {activeTab === "evolution" ? (
         <section className="page-stack execution-evolution">
           <section
-            className="surface-panel evolution-hero"
+            className="panel evolution-hero"
             data-tone={data.executionEvolution.executive.tone}
           >
             <div>
@@ -552,7 +425,7 @@ export function InsightsPanel({
             </div>
           </section>
 
-          <section className="surface-panel page-stack">
+          <section className="panel page-stack">
             <div className="panel-head">
               <div>
                 <p className="section-kicker">Quincena contra quincena</p>
@@ -574,7 +447,7 @@ export function InsightsPanel({
             </div>
           </section>
 
-          <section className="surface-panel page-stack">
+          <section className="panel page-stack">
             <div className="panel-head">
               <div>
                 <p className="section-kicker">Qué ha pasado en el periodo</p>
@@ -595,7 +468,7 @@ export function InsightsPanel({
             ) : null}
           </section>
 
-          <section className="surface-panel page-stack">
+          <section className="panel page-stack">
             <div className="panel-head">
               <div>
                 <p className="section-kicker">Evolución anual</p>
@@ -710,56 +583,6 @@ export function InsightsPanel({
 
       {activeTab === "functionality" ? (
         <section className="page-stack">
-          <div className="insights-filter-shell">
-            <div className="insights-filter-grid">
-              <label className="field insights-view-field">
-                <span>Vista</span>
-                <select
-                  value={combo.viewMode}
-                  onChange={(event) => handleViewModeChange(event.target.value)}
-                >
-                  {combo.viewModeOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {compactViewModeLabel(option.value, option.label)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <FilterCombo
-                label="Estado"
-                options={combo.statusOptions}
-                selected={combo.selectedStatuses}
-                kind="status"
-                emptyLabel="Todos"
-                className="insights-status-combo"
-                summaryRowClassName="insights-status-summary"
-                onChange={(next) =>
-                  onChange({
-                    insightsStatus: next,
-                    insightsStatusManual: "1"
-                  })
-                }
-              />
-              <FilterCombo
-                label="Prioridad"
-                options={combo.priorityOptions}
-                selected={combo.selectedPriorities}
-                kind="priority"
-                emptyLabel="Todas"
-                className="insights-priority-combo"
-                onChange={(next) => onChange({ insightsPriority: next })}
-              />
-              <FilterCombo
-                label="Funcionalidades"
-                options={combo.functionalityOptions}
-                selected={combo.selectedFunctionalities}
-                emptyLabel="Todas"
-                className="insights-functionality-combo"
-                onChange={(next) => onChange({ insightsFunctionality: next })}
-              />
-            </div>
-          </div>
-
           {data.functionality.chart ? (
             <article className="chart-card trend-chart-card">
               <div className="chart-copy">
@@ -778,7 +601,7 @@ export function InsightsPanel({
               )}
             </article>
           ) : (
-            <section className="surface-panel empty-panel">
+            <section className="panel empty-panel">
               <h3>Sin tendencia disponible</h3>
               <p>No hay histórico suficiente para construir la tendencia seleccionada.</p>
             </section>

@@ -107,7 +107,7 @@ export function ReportsPage() {
 
   return (
     <section className="page-stack">
-      <section className="surface-panel report-intro">
+      <section className="panel report-intro">
         <div>
           <p className="section-kicker">Reports</p>
           <h3>PPTs servidos desde backend, no desde el navegador</h3>
@@ -121,7 +121,7 @@ export function ReportsPage() {
       <div className="report-grid">
         <article
           className={cn(
-            "surface-panel",
+            "panel",
             activeReportMode === "executive" && "surface-panel-emphasis"
           )}
         >
@@ -151,7 +151,7 @@ export function ReportsPage() {
         {canGeneratePeriod ? (
           <article
             className={cn(
-              "surface-panel",
+              "panel",
               activeReportMode === "period" && "surface-panel-emphasis"
             )}
           >
