@@ -78,7 +78,13 @@ def test_apps_script_design_tokens_are_centralized_and_complete() -> None:
     index = _source("Index.html")
     bootstrap = _function_body(_source("60_WebApp.gs"), "_clientBootstrapMarkup_")
     newsletter = _function_body(_source("56_Newsletter.gs"), "_newsletterRender_")
-    for required in ("--color-primary-bg-action", "--font-body", "--radius-container", "--signal-status-progress", "--chart-series-1"):
+    for required in (
+        "--color-primary-bg-action",
+        "--font-body",
+        "--radius-container",
+        "--signal-status-progress",
+        "--chart-series-1",
+    ):
         assert required in design
     assert "_clientBootstrapMarkup_(sharedToken || '')" in index
     for module in ("DesignSystem", "MarketAssets", "RadarFilters", "Views", "Responsive"):
@@ -90,7 +96,13 @@ def test_apps_script_design_tokens_are_centralized_and_complete() -> None:
     assert "<?" not in design and "?>" not in design
     assert "DESIGN_TOKENS.radius" in newsletter
     assert "DESIGN_TOKENS.effect.emailShadow" in newsletter
-    result = subprocess.run(["node", "scripts/sync_market_design.mjs", "--check"], cwd=ROOT, capture_output=True, text=True, check=False)
+    result = subprocess.run(
+        ["node", "scripts/sync_market_design.mjs", "--check"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     assert result.returncode == 0, result.stderr
 
 
@@ -497,10 +509,12 @@ def test_executive_signal_colors_are_consistent_in_webapp_and_newsletter() -> No
         in design
     )
     assert (
-        '.evolution-hero[data-tone="mixed"]{ --evolution-accent:var(--color-primary-text-warning); }' in design
+        '.evolution-hero[data-tone="mixed"]{ --evolution-accent:var(--color-primary-text-warning); }'
+        in design
     )
     assert (
-        '.evolution-hero[data-tone="negative"]{ --evolution-accent:var(--color-primary-text-alert); }' in design
+        '.evolution-hero[data-tone="negative"]{ --evolution-accent:var(--color-primary-text-alert); }'
+        in design
     )
     assert "evolution.tone === 'positive'" in newsletter
     assert "evolution.tone === 'negative'" in newsletter

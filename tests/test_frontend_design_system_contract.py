@@ -111,8 +111,16 @@ def test_market_design_is_shared_and_generated_without_drift() -> None:
     assert (web / "DesignSystem.html").read_text() == "<style>\n" + styles + "</style>\n"
     for name in ("MarketAssets", "RadarFilters"):
         local_name = name[0].lower() + name[1:]
-        assert (web / f"{name}.html").read_text() == "<script>\n" + _frontend_file(f"lib/{local_name}.js") + "</script>\n"
-    result = subprocess.run(["node", "scripts/sync_market_design.mjs", "--check"], cwd=ROOT, capture_output=True, text=True, check=False)
+        assert (web / f"{name}.html").read_text() == "<script>\n" + _frontend_file(
+            f"lib/{local_name}.js"
+        ) + "</script>\n"
+    result = subprocess.run(
+        ["node", "scripts/sync_market_design.mjs", "--check"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     assert result.returncode == 0, result.stderr
     assert "designTokens" not in _frontend_file("lib/api.ts")
     assert "--bbva-" not in styles
@@ -135,7 +143,14 @@ def test_desktop_css_uses_market_pulse_typography_grid_and_radius_contract() -> 
     assert _contrast_ratio("#cad1d8", "#11192d") >= 4.5
     shell = _frontend_file("components/AppShell.tsx")
     assert shell.index("<DashboardFilters") < shell.index('className="geography-tabs"')
-    for selector in (".topbar", ".main-nav", ".geography-tab", ".section-head", ".radar-filters", ".footer"):
+    for selector in (
+        ".topbar",
+        ".main-nav",
+        ".geography-tab",
+        ".section-head",
+        ".radar-filters",
+        ".footer",
+    ):
         assert selector in styles
     assert 'className="main-nav"' in shell
     assert 'id="admin-nav"' in shell

@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from test_apps_script_cloud_contract import _function_body
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -24,7 +25,7 @@ def test_gpc_quality_script_validates_the_real_local_webapp() -> None:
 
     assert result.returncode == 0, result.stderr
     assert "GPC quality gate OK" in result.stdout
-    assert "19 nodos de arranque" in result.stdout
+    assert "WebApp local v4." in result.stdout
 
 
 @pytest.fixture
@@ -53,10 +54,23 @@ def test_gpc_quality_rejects_retired_runtime(gpc_runtime: Path, retired: str) ->
     assert f"Referencia runtime retirada detectada: {retired}" in result.stderr
 
 
-def test_gpc_quality_rejects_missing_contact_center_shell_control(gpc_runtime: Path) -> None:
+@pytest.mark.parametrize(
+    "control",
+    [
+        "workspaceContactCenter",
+        "scopeFilters",
+        "workspaceCountry",
+        "trendChart",
+        "insightsSelection",
+    ],
+)
+def test_gpc_quality_rejects_missing_required_shell_control(
+    gpc_runtime: Path, control: str
+) -> None:
     index = gpc_runtime / "apps-script" / "Index.html"
     content = index.read_text(encoding="utf-8")
-    content = content.replace('id="workspaceContactCenter"', 'id="missingContactCenter"')
+    assert f'id="{control}"' in content
+    content = content.replace(f'id="{control}"', 'id="missingControl"')
     index.write_text(content, encoding="utf-8")
     result = subprocess.run(
         ["node", "scripts/check_gpc_quality.mjs"],
@@ -67,7 +81,7 @@ def test_gpc_quality_rejects_missing_contact_center_shell_control(gpc_runtime: P
     )
 
     assert result.returncode != 0
-    expected = "Index.html no satisface el contrato de arranque: workspaceContactCenter"
+    expected = f"Index.html no satisface el contrato de arranque: {control}"
     assert expected in result.stderr
 
 
@@ -120,12 +134,55 @@ def test_webapp_reports_incomplete_html_deployments_without_null_errors() -> Non
     assert "const table = $('runsTable');" in app
 
 
-def test_navigation_resets_each_section_to_its_primary_view() -> None:
+def test_navigation_preserves_applied_analysis_filters_and_resets_issue_presentation() -> None:
     app = _text("apps-script/App.html")
-
-    assert "if (panel === 'insights') state.insightsId = 'evolution';" in app
-    assert "if (panel === 'trends') state.trendChart = 'timeseries';" in app
-    assert "if (panel === 'issues') state.issuesView = 'Cards';" in app
+    domain = _text("apps-script/Domain.html").removeprefix("<script>\n").removesuffix("</script>\n")
+    script = (
+        domain
+        + "\nfunction requestFor(panel = state.panel) {"
+        + _function_body(app, "requestFor")
+        + "}\nasync function openPanel(panel) {"
+        + _function_body(app, "openPanel")
+        + r"""}
+const assert = require('node:assert/strict');
+const state = {
+  navigationEpoch: 0, route: 'settings', panel: 'overview', page: 3,
+  scopeKey: 'argentina::*', contactCenterCountry: 'Argentina', contactCenter: 'BEI',
+  insightsId: 'functionality', trendChart: 'age_buckets', issuesView: 'Table',
+  dashboard: {}, memory: new Map()
+};
+const requests = [];
+const syncNavigation = () => {};
+const requestKey = JSON.stringify;
+const showRouteLoading = () => {};
+const renderCurrent = () => {};
+const trackEvent = () => {};
+const schedulePreferenceSave = () => {};
+const refreshDashboard = async epoch => {
+  assert.equal(epoch, state.navigationEpoch);
+  assert.equal(state.route, 'dashboard');
+  requests.push(requestFor());
+};
+(async () => {
+  const panels = ['insights', 'trends', 'issues', 'overview', 'insights', 'trends'];
+  for (const panel of panels) await openPanel(panel);
+  assert.deepEqual(requests.map(request => request.view), panels);
+  for (const request of requests) {
+    assert.equal(request.insightsId, 'functionality');
+    assert.equal(request.chartId, 'age_buckets');
+    assert.equal(request.scopeKey, 'argentina::*');
+    assert.equal(request.contactCenter, 'BEI');
+    assert.equal(request.page, 1);
+  }
+  assert.equal(state.issuesView, 'Cards');
+  assert.equal(state.navigationEpoch, panels.length);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    )
+    result = subprocess.run(
+        ["node", "-"], input=script, text=True, capture_output=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
     assert "if (state.route === 'settings') state.settingsTab = 'health';" in app
 
 
@@ -141,14 +198,62 @@ def test_theme_is_only_toggled_from_shell_and_persisted_across_contract_versions
 
 def test_snapshot_import_has_visible_busy_state_and_prevents_repeated_actions() -> None:
     app = _text("apps-script/App.html")
-    design = _text("apps-script/DesignSystem.html")
+    views = _text("apps-script/Views.html")
+    index = _text("apps-script/Index.html")
 
     assert 'id="transferOperationStatus"' in app
     assert "setTransferBusy(true, {" in app
     assert "button.disabled = Boolean(active)" in app
     assert "Validando integridad y preparando el traslado" in app
     assert "Publicando el nuevo snapshot" in app
-    assert ".transfer-operation-status" in design
+    assert "_include_('Views')" in index
+    assert ".transfer-operation-status{" in views
+    assert ".transfer-operation-status .transfer-spinner{" in views
+
+    script = (
+        "function setTransferBusy(active, options = {}) {"
+        + _function_body(app, "setTransferBusy")
+        + r"""}
+const assert = require('node:assert/strict');
+const nodes = Object.fromEntries([
+  'transferImportForm', 'validateTransfer', 'commitTransfer', 'cancelTransfer',
+  'transferOperationStatus'
+].map(id => {
+  const classes = new Set(id === 'transferOperationStatus' ? ['hidden'] : []);
+  return [id, {
+    disabled: false, textContent: '', innerHTML: '',
+    classList: {
+      toggle(name, active) { if (active) classes.add(name); else classes.delete(name); },
+      contains(name) { return classes.has(name); }
+    }
+  }];
+}));
+const $ = id => nodes[id];
+const UI = { escape: value => String(value) };
+const status = $('transferOperationStatus');
+for (const action of ['validate', 'commit']) {
+  setTransferBusy(true, {action, title: 'Procesando traslado'});
+  for (const id of ['validateTransfer', 'commitTransfer', 'cancelTransfer']) {
+    assert.equal($(id).disabled, true);
+  }
+  assert.equal(status.classList.contains('hidden'), false);
+  assert.equal($('transferImportForm').classList.contains('upload-zone-busy'), true);
+  assert.match(status.innerHTML, /transfer-spinner/);
+  assert.match(status.innerHTML, /Procesando traslado/);
+  setTransferBusy(false, {action});
+  for (const id of ['validateTransfer', 'commitTransfer', 'cancelTransfer']) {
+    assert.equal($(id).disabled, false);
+  }
+  assert.equal(status.classList.contains('hidden'), true);
+  assert.equal(status.innerHTML, '');
+  assert.equal($('transferImportForm').classList.contains('upload-zone-busy'), false);
+}
+"""
+    )
+    result = subprocess.run(
+        ["node", "-"], input=script, text=True, capture_output=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_makefile_exposes_local_webapp_and_gpc_gate() -> None:
