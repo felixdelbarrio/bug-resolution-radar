@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -29,6 +30,8 @@ from bug_resolution_radar.theme.design_tokens import (
     BBVA_SERENE_DARK,
     BBVA_WHITE,
 )
+
+from test_apps_script_cloud_contract import _function_body
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend" / "src"
@@ -219,3 +222,70 @@ def test_desktop_data_transfer_is_export_only_and_uses_v2_contract() -> None:
         "reportSlideCount",
     ):
         assert field in export_contract
+
+
+def test_desktop_aggregate_filter_commits_country_scope_without_an_origin_selection() -> None:
+    shell = _frontend_file("components/AppShell.tsx")
+    adapter = _frontend_file("components/DashboardFilters.tsx")
+    assert 'name: "scopeMode", label: "Vista"' in shell
+    assert 'name: "scope", label: "Origen"' in shell
+    assert 'hidden: !workspace?.hasCountryRollup' in shell
+    assert 'excludeWhen={{ scope: values => values.scopeMode === "country" }}' in shell
+    assert "excludeWhen: latest.current.excludeWhen" in adapter
+    script = (
+        "function commitFilters(values, action) {"
+        + _function_body(shell, "commitFilters")
+        + r"""}
+const assert = require('node:assert/strict');
+let workspaceReady = true;
+const workspace = {hasCountryRollup: true};
+const selectedScope = 'jira:mexico:core';
+const sourceOptions = ['jira:mexico:core', 'jira:mexico:bex'].map(source_id => ({source_id}));
+const params = {insightsStatusManual: ''};
+const applied = {insightsStatus: []};
+const isInsights = false, isTrends = false, dataFiltersEnabled = true, contactCenterEnabled = true;
+const updates = [];
+const dashboardState = {update: patch => updates.push(patch)};
+const base = {scopeMode: 'country', scope: 'jira:mexico:bex', contactCenter: 'BEI',
+  status: ['Open'], priority: ['High'], functionality: [], assignee: [],
+  issueLikeQuery: '', quincenalScope: 'Todas', insightsStatus: [], insightsViewMode: 'acumulada'};
+commitFilters(base);
+assert.equal(updates.at(-1).scopeMode, 'country');
+assert.equal(updates.at(-1).sourceId, selectedScope);
+assert.deepEqual(updates.at(-1).status, ['Open']);
+assert.equal(updates.at(-1).contactCenter, 'BEI');
+assert.equal(updates.at(-1).issuePage, '1');
+assert.equal(updates.at(-1).notesIssueKey, '');
+commitFilters({...base, scopeMode: 'source'});
+assert.equal(updates.at(-1).scopeMode, 'source');
+assert.equal(updates.at(-1).sourceId, 'jira:mexico:bex');
+commitFilters({...base, scopeMode: 'source', scope: 'jira:espana:core'});
+assert.equal(updates.length, 2);
+workspace.hasCountryRollup = false;
+commitFilters(base);
+assert.equal(updates.at(-1).scopeMode, 'source');
+workspaceReady = false;
+commitFilters(base);
+assert.equal(updates.length, 3);
+"""
+    )
+    # Node 22 can strip the TypeScript assertions in the real commit handler.
+    runner = (
+        "const { stripTypeScriptTypes } = require('node:module');\n"
+        f"eval(stripTypeScriptTypes({json.dumps(script)}));\n"
+    )
+    result = subprocess.run(["node", "-"], input=runner, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_aggregate_handoff_and_reports_do_not_use_the_hidden_origin() -> None:
+    ingest = _frontend_file("pages/IngestPage.tsx")
+    transfer = _frontend_file("components/DataTransferPanel.tsx")
+    reports = _frontend_file("pages/ReportsPage.tsx")
+    assert 'scopeMode === "country"' in ingest
+    assert "workspace?.countryRollupSourceIds ?? []" in ingest
+    assert "scopeReady={workspaceReady}" in ingest
+    assert "!scopeReady || !exportScope.country || !exportScope.sourceIds.length" in transfer
+    assert 'const aggregated = workspace?.scopeMode === "country"' in reports
+    assert "disabled={executive.isPending || !workspaceReady || aggregated}" in reports
+    assert "sourceIds: periodSourceIds" in reports

@@ -58,6 +58,7 @@ def test_gpc_quality_rejects_retired_runtime(gpc_runtime: Path, retired: str) ->
     "control",
     [
         "workspaceContactCenter",
+        "workspaceScopeMode",
         "scopeFilters",
         "workspaceCountry",
         "trendChart",

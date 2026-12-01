@@ -23,8 +23,9 @@ function bootstrapMarkup() {
 
 function localRuntimeMarkup() {
   const scope = {
-    scopeKey: "espana::*",
+    scopeKey: "espana::jira:espana:core",
     scopeLabel: "España · Agregado",
+    scopeMode: "country",
     country: "España",
     sourceIds: ["jira:espana:core"],
     dataVersion: "local-contract-v3",
@@ -233,7 +234,7 @@ function localRuntimeMarkup() {
     contactCenterReportUrls: { PYME: "https://docs.google.com/presentation/d/local-pyme/edit", BEI: "https://docs.google.com/presentation/d/local-bei/edit" }
   };
   const argentinaSource = {
-    ...argentina, scopeKey: "argentina::helix:argentina:core", scopeLabel: "Argentina · Core",
+    ...argentina, scopeKey: "argentina::helix:argentina:core", scopeLabel: "Argentina · Core", scopeMode: "source",
     sourceIds: ["helix:argentina:core"], snapshotId: "local-argentina-core"
   };
   const bootstrap = {

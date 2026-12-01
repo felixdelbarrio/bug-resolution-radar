@@ -9,6 +9,7 @@ import {
 } from "../lib/api";
 
 type DataTransferPanelProps = {
+  scopeReady: boolean;
   exportScope: {
     country: string;
     scopeMode: string;
@@ -97,7 +98,7 @@ function TransferHistory({ history }: { history?: DataTransferHistoryPayload }) 
   );
 }
 
-export function DataTransferPanel({ exportScope }: DataTransferPanelProps) {
+export function DataTransferPanel({ exportScope, scopeReady }: DataTransferPanelProps) {
   const queryClient = useQueryClient();
   const [exportResult, setExportResult] = useState<DataTransferExportPayload>();
   const [actionError, setActionError] = useState("");
@@ -172,14 +173,14 @@ export function DataTransferPanel({ exportScope }: DataTransferPanelProps) {
           <div>
             <h3>Crear traslado de la vista activa</h3>
             <p className="inline-caption">
-              Alcance: <strong>{exportScopeLabel}</strong>. Se guardará en{" "}
+              Alcance: <strong>{scopeReady ? exportScopeLabel : "Actualizando alcance…"}</strong>. Se guardará en{" "}
               <strong>{targetDir}</strong>.
             </p>
           </div>
           <button
             type="button"
             className="action-button transfer-primary-action"
-            disabled={exportMutation.isPending || !exportScope.country}
+            disabled={exportMutation.isPending || !scopeReady || !exportScope.country || !exportScope.sourceIds.length}
             onClick={() => exportMutation.mutate()}
           >
             {exportMutation.isPending ? "Preparando traslado…" : "Exportar vista activa"}
