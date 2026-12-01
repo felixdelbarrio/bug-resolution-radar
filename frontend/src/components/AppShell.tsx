@@ -19,6 +19,7 @@ import {
 import { cn } from "../lib/cn";
 import { DashboardFilters, type FilterField } from "./DashboardFilters";
 import "../lib/marketAssets.js";
+import "../lib/responsive.js";
 
 const dashboardTabs = [
   ["overview", "Resumen"],
@@ -46,6 +47,10 @@ export function AppShell() {
   const location = useLocation();
   const dashboardState = useDashboardParams("overview");
   const defaultsBootstrapped = useRef(false);
+  const navigationRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (navigationRef.current) return window.RadarResponsive.bindNavigation(navigationRef.current);
+  }, []);
   const [themeMode, setThemeMode] = useState<"light" | "dark">("light");
   const [insightFilterData, setInsightFilterData] = useState<IntelligencePayload>();
 
@@ -76,7 +81,6 @@ export function AppShell() {
   const workspaceRefreshing = bootstrap.isFetching;
   const isDashboard = location.pathname === "/dashboard";
   const isReports = location.pathname === "/reports";
-  const isIngest = location.pathname === "/ingest";
   const isSettings = location.pathname === "/settings";
   const heroTitle = bootstrap.data?.appTitle?.trim() || "Cuadro de mando de incidencias";
 
@@ -284,13 +288,12 @@ export function AppShell() {
     kanban: "Seguimiento de las incidencias por estado.",
     notes: "Consulta y gestión de las notas de seguimiento.",
     settings: "Preferencias y configuración del radar.",
-    reports: "Generación de informes del alcance seleccionado.",
-    import: "Carga y actualización de las fuentes de incidencias."
+    reports: "Generación de informes del alcance seleccionado."
   };
-  const active = isDashboard ? params.panel : isReports ? "reports" : isIngest ? "import" : "settings";
-  const title = dashboardTabs.find(([key]) => key === active)?.[1] ?? ({ settings: "Administración", reports: "Informes", import: "Ingesta" } as Record<string,string>)[active] ?? "Resumen";
+  const active = isDashboard ? params.panel : isReports ? "reports" : "settings";
+  const title = dashboardTabs.find(([key]) => key === active)?.[1] ?? ({ settings: "Administración", reports: "Informes" } as Record<string,string>)[active] ?? "Resumen";
   const brand = window.RadarBrand;
-  const icon = (key: string) => brand.icons[key] ? <span className="icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: brand.icons[key] }} /> : <span className="icon" aria-hidden="true"><img src={`/brand/icons/${key === "kanban" ? "spherica-database" : key === "reports" ? "presentation" : key === "import" ? "spherica-down-cloud" : "digital-press"}.svg`} alt="" /></span>;
+  const icon = (key: string) => brand.icons[key] ? <span className="icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: brand.icons[key] }} /> : <span className="icon" aria-hidden="true"><img src={`/brand/icons/${key === "kanban" ? "spherica-database" : key === "reports" ? "presentation" : "digital-press"}.svg`} alt="" /></span>;
 
   return (
     <div className="app-shell">
@@ -298,8 +301,15 @@ export function AppShell() {
         <div className="brand"><span className="bbva-logo" role="img" aria-label="BBVA Banca de Empresas e Instituciones" /><span className="brand-product">{heroTitle}</span></div>
         <div className="bia-brand"><img src={brand.bia} alt=""/><span>Banca Inteligente<br/>y Autónoma</span></div>
       </header>
-      <nav className="main-nav" aria-label="Secciones">
-        {dashboardTabs.map(([panel, label]) => (
+      <nav className="main-nav" aria-label="Secciones" ref={navigationRef}>
+        {dashboardTabs.slice(0, 4).map(([panel, label]) => (
+          <button key={panel} type="button" className={cn("nav-button", isDashboard && params.panel === panel && "active")} aria-current={isDashboard && params.panel === panel ? "page" : undefined} onClick={() => navigateWithParams("/dashboard", { panel })}>
+            {icon(panel)}<span>{label}</span>
+          </button>
+        ))}
+        <button className="nav-button nav-more" type="button" aria-expanded="false" aria-controls="navSecondary"><span className="icon" aria-hidden="true">⋯</span><span>Más</span></button>
+        <div id="navSecondary" className="nav-secondary">
+        {dashboardTabs.slice(4).map(([panel, label]) => (
           <button key={panel} type="button" className={cn("nav-button", isDashboard && params.panel === panel && "active")} aria-current={isDashboard && params.panel === panel ? "page" : undefined} onClick={() => navigateWithParams("/dashboard", { panel })}>
             {icon(panel)}<span>{label}</span>
           </button>
@@ -307,13 +317,13 @@ export function AppShell() {
         <button id="admin-nav" type="button" className={cn("nav-button", isSettings && "active")} aria-current={isSettings ? "page" : undefined} onClick={() => navigateWithParams("/settings")}>
           {icon("settings")}<span>Administración</span>
         </button>
+        </div>
       </nav>
       <main>
         <section className="section-head" aria-busy={workspaceRefreshing}>
           <div><span className="section-kicker">Bug Resolution Radar</span><h2>{icon(active)} {title}</h2><p>{descriptions[active]}</p></div>
           <div className="report-slot">
             <button type="button" className="button report-action" title="Informes" onClick={() => navigateWithParams("/reports", { reportMode: isCountryRollupActive ? "period" : "executive" })}><img src="/brand/icons/presentation.svg" alt=""/>Informes</button>
-            <button type="button" className="button report-action" title="Ingesta" onClick={() => navigateWithParams("/ingest")}><img src="/brand/icons/spherica-down-cloud.svg" alt=""/>Ingesta</button>
             <button type="button" className="button" aria-label={themeMode === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro"} onClick={handleThemeToggle}><img src={themeMode === "dark" ? "/brand/icons/sun.svg" : "/brand/icons/moon.svg"} alt=""/></button>
           </div>
           {workspaceRefreshing && <p className="data-freshness" role="status">Actualizando alcance…</p>}

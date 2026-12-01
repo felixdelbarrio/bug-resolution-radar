@@ -13,9 +13,6 @@ const DashboardPage = lazy(() =>
 const ReportsPage = lazy(() =>
   import("../pages/ReportsPage").then((module) => ({ default: module.ReportsPage }))
 );
-const IngestPage = lazy(() =>
-  import("../pages/IngestPage").then((module) => ({ default: module.IngestPage }))
-);
 const SettingsPage = lazy(() =>
   import("../pages/SettingsPage").then((module) => ({ default: module.SettingsPage }))
 );
@@ -55,7 +52,6 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to="/dashboard" replace /> },
       { path: "dashboard", element: withSuspense(<DashboardPage />) },
       { path: "reports", element: withSuspense(<ReportsPage />) },
-      { path: "ingest", element: withSuspense(<IngestPage />) },
       { path: "settings", element: withSuspense(<SettingsPage />) }
     ]
   }

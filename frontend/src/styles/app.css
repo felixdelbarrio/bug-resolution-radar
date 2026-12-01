@@ -278,71 +278,6 @@ textarea::placeholder{
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.overview-kpi-grid{
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.85rem;
-}
-
-.metric-card{
-  --kpi-accent: var(--color-primary-text-main);
-  position: relative;
-  padding: 1rem 1.05rem;
-  border: 1px solid var(--color-primary-border);
-  border-radius: var(--radius-container);
-  background: color-mix(in srgb, var(--color-primary-bg-alternative) 94%, var(--color-primary-bg-surface));
-  box-shadow: var(--shadow-panel);
-  overflow: hidden;
-  transition:
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    transform 160ms ease;
-}
-
-.metric-card::before{
-  content: "";
-  display: none;
-}
-
-.metric-card span{
-  display: block;
-  margin-bottom: 0.42rem;
-  color: var(--color-primary-text-secondary);
-  font-size: 0.76rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.metric-card strong{
-  font-size: 1.88rem;
-  line-height: 1;
-  color: var(--color-primary-text-main);
-}
-
-.metric-card small{
-  display: block;
-  margin-top: 0.32rem;
-  color: var(--color-primary-text-secondary);
-  font-size: 0.76rem;
-}
-
-.kpi-card-quality{
-  --kpi-accent: var(--color-primary-bg-action);
-}
-
-.kpi-card-warning{
-  --kpi-accent: var(--color-primary-text-warning);
-}
-
-.kpi-card-risk{
-  --kpi-accent: var(--color-primary-text-alert);
-}
-
-.kpi-card-flow{
-  --kpi-accent: var(--color-primary-text-positive);
-}
-
 .page-actions,
 .action-row,
 .panel-head,
@@ -404,9 +339,6 @@ textarea::placeholder{
   gap: 0.85rem;
 }
 
-.overview-summary-grid{
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
 
 .chart-card{
   display: grid;
@@ -444,113 +376,8 @@ textarea::placeholder{
   background: color-mix(in srgb, var(--color-primary-bg-alternative) 92%, var(--color-primary-bg-surface));
 }
 
-.focus-card-grid,
-.trend-insight-grid{
-  display: grid;
-  gap: 0.75rem;
-}
-
-.focus-card-grid{
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.focus-card{
-  position: relative;
-  display: grid;
-  gap: 0.42rem;
-  padding: 0.95rem 0.95rem 0.88rem;
-  border: 1px solid var(--color-primary-border);
-  border-radius: var(--radius-component);
-  background: color-mix(in srgb, var(--color-primary-bg-alternative) 94%, var(--color-primary-bg-surface));
-  box-shadow:
-    0 8px 20px color-mix(in srgb, var(--color-primary-bg-action-pressed) 8%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--focus-accent, var(--color-primary-bg-action)) 10%, transparent);
-  color: var(--color-primary-text-main);
-  text-align: left;
-  overflow: hidden;
-  transition:
-    border-color 140ms ease,
-    box-shadow 140ms ease,
-    transform 140ms ease;
-}
-
-.focus-card::before{
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 3px;
-  background: var(--focus-accent, var(--color-primary-bg-action));
-}
-
-.focus-card:hover,
-.trend-insight-card:hover{
-  border-color: var(--color-primary-bg-action);
-  box-shadow: var(--shadow-panel);
-  transform: translateY(-1px);
-}
-
-.focus-card-kicker{
-  color: var(--focus-accent, var(--color-primary-bg-action));
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.focus-card-metric{
-  font-size: 1.9rem;
-  line-height: 1;
-  color: var(--focus-accent, var(--color-primary-text-main));
-}
-
-.focus-card-title{
-  font-weight: 700;
-  font-size: 1.02rem;
-  color: color-mix(in srgb, var(--focus-accent, var(--color-primary-text-main)) 78%, var(--color-primary-text-main) 22%);
-}
-
-.focus-card-detail{
-  color: var(--color-primary-text-secondary);
-  font-size: 0.9rem;
-  line-height: 1.35;
-}
-
-.focus-card-footer{
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.55rem;
-  margin-top: 0.22rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid color-mix(in srgb, var(--focus-accent, var(--color-primary-border)) 26%, transparent);
-}
-
-.focus-card-action{
-  color: var(--focus-accent, var(--color-primary-bg-action-pressed));
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-
-.focus-card-risk{
-  --focus-accent: var(--color-primary-text-alert);
-}
-
-.focus-card-warning{
-  --focus-accent: var(--color-primary-text-warning);
-}
-
-.focus-card-flow,
-.focus-card-opportunity{
-  --focus-accent: var(--color-primary-text-positive);
-}
-
-.focus-card-quality{
-  --focus-accent: var(--color-primary-bg-action);
-}
-
-.focus-card-neutral{
-  --focus-accent: var(--color-primary-text-secondary);
-}
+.trend-insight-grid{display:grid;gap:var(--space-1)}
+.trend-insight-card:hover{border-color:var(--color-primary-bg-action);box-shadow:var(--shadow-panel);transform:translateY(-1px)}
 
 .filter-combo,
 .filter-select{
@@ -3435,7 +3262,6 @@ textarea::placeholder{
 .notes-compose-grid,
 .chart-grid,
 .insight-grid,
-.focus-card-grid,
 .trend-insight-grid,
 .trend-action-grid,
 .evolution-kpi-grid,
@@ -3454,8 +3280,7 @@ textarea::placeholder{
     max-height: none;
   }
 
-  .overview-kpi-grid,
-.settings-form-grid,
+  .settings-form-grid,
 .kanban-grid,
 .trend-metrics-grid,
 .trend-metric-strip,
@@ -3487,16 +3312,6 @@ textarea::placeholder{
     align-items: stretch;
   }
 
-  
-
-  
-
-  
-
-  
-
-  
-
   .jira-root-cause-label-grid .source-table-head,
 .jira-root-cause-label-grid .source-table-row,
 .finalist-issues-table .simple-table-head,
@@ -3510,22 +3325,11 @@ textarea::placeholder{
 }
 
 @media (max-width: 720px) {
-  
 
-  
-
-  
-
-  
-
-  
-
-  .overview-kpi-grid,
-.settings-form-grid,
+  .settings-form-grid,
 .kanban-grid,
 .trend-metrics-grid,
 .trend-metric-strip,
-.overview-summary-grid,
 .favorites-grid,
 .transfer-stat-grid{
     grid-template-columns: 1fr;
@@ -3564,4 +3368,13 @@ textarea::placeholder{
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+@media (max-width:780px), (max-width:960px) and (pointer:coarse){
+  .app-shell :is(.issues-summary-cell strong,.issues-description-cell > span:first-child,.issue-table-executive-description span){display:block;-webkit-line-clamp:unset;overflow:visible;line-height:var(--line-m)}
+  .app-shell :is(.issue-inline-link,.issue-primary-link){max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:start}
+  .app-shell .issues-table td.issues-description-cell{display:grid;font-size:var(--text-m)}
+  .app-shell :is(.notes-layout,.settings-grid,.settings-grid-stack,.notes-compose-grid,.rollup-source-grid,.people-state-grid-react){grid-template-columns:minmax(0,1fr)}
+  .app-shell :is(.source-table-row,.source-table-head,.ingest-source-row,.ingest-source-head){min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+  .app-shell .checkbox-field{white-space:normal}
 }
