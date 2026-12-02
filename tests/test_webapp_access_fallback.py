@@ -332,15 +332,24 @@ def test_independent_watchdog_exposes_pre_app_javascript_error_and_stops_spinner
 
     index = (APPS / "Index.html").read_text()
     watchdog = re.search(r"<script>(.*?)</script>", index, re.S).group(1)
+    design = (APPS / "DesignSystem.html").read_text()
+    assert re.search(r"\.loader\.failed \.loader-bar::after\s*\{[^}]*animation\s*:\s*none", design)
     run_node(
         r"""
 const assert = require('node:assert/strict');
 let timer, errors, reloads = 0;
-const message = {}, retry = {classList: {remove() {}}}, version = {};
+const element = (...initial) => {
+  const classes = new Set(initial);
+  return {textContent: '', classList: {
+    add: value => classes.add(value), remove: value => classes.delete(value),
+    contains: value => classes.has(value)
+  }};
+};
+const gate = element('loader'), title = element(), message = element('hidden'), retry = element('hidden');
+const nodes = {accessGate: gate, accessGateTitle: title, accessGateMessage: message, accessGateRetry: retry};
 const document = {
   body: { className: 'auth-pending', classList: { contains: value => document.body.className === value } },
-  getElementById: id => id === 'accessGateMessage' ? message : retry,
-  querySelector: () => version
+  getElementById: id => nodes[id]
 };
 const window = {
   __RADAR_APP__: {name: 'Radar', version: 'test'},
@@ -351,16 +360,33 @@ const window = {
 """
         + watchdog
         + r"""
-assert.equal(version.textContent, 'Radar · test');
+assert.equal(title.textContent, 'Preparando Radar…');
+assert.equal(gate.classList.contains('failed'), false);
+assert.equal(message.classList.contains('hidden'), true);
+assert.equal(retry.classList.contains('hidden'), true);
 errors({message: 'SyntaxError in App.html'});
 assert.equal(document.body.className, 'auth-denied');
+assert.equal(gate.classList.contains('failed'), true);
+assert.match(title.textContent, /No se pudo iniciar/);
+assert.equal(message.classList.contains('hidden'), false);
 assert.match(message.textContent, /SyntaxError/);
+assert.equal(retry.classList.contains('hidden'), false);
 retry.onclick(); assert.equal(reloads, 1);
-document.body.className = 'auth-pending'; timer();
+document.body.className = 'auth-pending';
+gate.classList.remove('failed'); message.classList.add('hidden'); retry.classList.add('hidden');
+timer();
 assert.equal(document.body.className, 'auth-denied');
+assert.equal(gate.classList.contains('failed'), true);
+assert.equal(message.classList.contains('hidden'), false);
+assert.equal(retry.classList.contains('hidden'), false);
 assert.match(message.textContent, /no terminó/);
-document.body.className = 'auth-ready'; errors({message: 'later'});
+document.body.className = 'auth-ready';
+gate.classList.remove('failed');
+const previousMessage = message.textContent;
+errors({message: 'later'}); timer();
 assert.equal(document.body.className, 'auth-ready');
+assert.equal(gate.classList.contains('failed'), false);
+assert.equal(message.textContent, previousMessage);
 """
     )
 

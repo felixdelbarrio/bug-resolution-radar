@@ -240,9 +240,7 @@ def test_compact_navigation_tables_and_admin_ingest(browser, html):
         page.set_viewport_size({"width": 390, "height": 844})
         playwright.expect(ingest).to_be_hidden()
         playwright.expect(page.locator("#transferImportForm")).to_have_count(0)
-        assert "active" in page.locator(
-            '[data-settings-tab="health"]'
-        ).get_attribute("class")
+        assert "active" in page.locator('[data-settings-tab="health"]').get_attribute("class")
         playwright.expect(page.locator("#admin-nav")).to_be_visible()
         assert page.locator(".main-nav button:visible").count() == 6
         for panel in ("issues", "kanban", "notes"):
@@ -284,7 +282,9 @@ def test_compact_navigation_tables_and_admin_ingest(browser, html):
         )
         page.locator('[data-panel="issues"]').click()
         page.locator("#issuesTable").click()
-        playwright.expect(page.locator('.issues-table tbody td[data-label="Resumen"]')).to_be_visible()
+        playwright.expect(
+            page.locator('.issues-table tbody td[data-label="Resumen"]')
+        ).to_be_visible()
         page.set_viewport_size({"width": 390, "height": 844})
         playwright.expect(page.locator("#sectionTitle")).to_contain_text("Resumen")
         assert page.locator('[data-panel="issues"]').is_hidden()
@@ -322,10 +322,12 @@ def test_transversal_admin_sections(browser, html):
         playwright.expect(page.locator('[data-settings-tab="health"]')).to_be_visible()
         assert page.locator("#workspaceCountry").is_hidden()
         assert page.locator("#scopeFilters").is_hidden()
-        for tab, selector in (("usage", "#admin-adoption-metrics .metric"),
-                              ("usage-analysis", "#admin-usage-kpis .metric-card"),
-                              ("subscribers", "#admin-subscribers"),
-                              ("business", "#admin-business-section")):
+        for tab, selector in (
+            ("usage", "#admin-adoption-metrics .metric"),
+            ("usage-analysis", "#admin-usage-kpis .metric-card"),
+            ("subscribers", "#admin-subscribers"),
+            ("business", "#admin-business-section"),
+        ):
             page.locator(f'[data-settings-tab="{tab}"]').click()
             playwright.expect(page.locator(selector).first).to_be_visible()
         page.locator("#admin-business-section").select_option("summary")
@@ -334,7 +336,9 @@ def test_transversal_admin_sections(browser, html):
         playwright.expect(page.locator("#folderReference")).to_be_visible()
         for tab in ("usage", "usage-analysis", "subscribers", "business"):
             page.locator(f'[data-settings-tab="{tab}"]').click()
-            playwright.expect(page.locator(f'[data-settings-tab="{tab}"]')).to_have_attribute("aria-selected", "true")
+            playwright.expect(page.locator(f'[data-settings-tab="{tab}"]')).to_have_attribute(
+                "aria-selected", "true"
+            )
             page.set_viewport_size({"width": 390, "height": 844})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), tab
             page.set_viewport_size({"width": 1366, "height": 900})
