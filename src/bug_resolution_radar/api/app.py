@@ -1510,7 +1510,7 @@ def create_app() -> FastAPI:
     ) -> dict[str, Any]:
         payload = telemetry.export(days=request_payload.days)
         content = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
-        filename = f"radar_telemetria_codex_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+        filename = f"radar_telemetria_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
         export_path = save_download_content(
             load_settings(),
             file_name=filename,

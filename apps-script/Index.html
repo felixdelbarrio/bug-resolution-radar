@@ -15,16 +15,7 @@
 </head>
 <body class="auth-pending">
   <a class="skip-link" href="#workspaceContent">Saltar al contenido</a>
-  <section id="accessGate" class="access-gate" aria-live="polite">
-    <div class="access-gate-card">
-      <div class="gate-brand"><span class="bbva-logo" role="img" aria-label="BBVA Banca de Empresas e Instituciones"></span></div>
-      <p class="access-gate-kicker">Bug Resolution Radar</p>
-      <h1>Acceso seguro</h1>
-      <p id="accessGateMessage">Verificando identidad y permisos…</p>
-      <div class="access-gate-progress" aria-hidden="true"><span></span></div>
-      <button id="accessGateRetry" class="action-button hidden" type="button">Reintentar</button>
-    </div>
-  </section>
+  <div id="accessGate" class="loader" aria-live="polite"><div class="loader-inner"><div class="loader-mark"><span class="bbva-logo" role="img" aria-label="BBVA Banca de Empresas e Instituciones"></span></div><div class="loader-bar"></div><strong id="accessGateTitle">Preparando Bug Resolution Radar…</strong><small id="accessGateMessage" class="hidden"></small><button id="accessGateRetry" class="loader-retry hidden" type="button">Reintentar</button></div></div>
   <div id="app" class="app-shell" aria-busy="true">
     <header class="topbar">
       <div class="brand"><span class="bbva-logo" role="img" aria-label="BBVA Banca de Empresas e Instituciones"></span><span id="appTitle" class="brand-product">Bug Resolution Radar</span></div>
@@ -34,21 +25,16 @@
       <button class="nav-button active" aria-current="page" data-panel="overview" type="button"><span class="icon"></span><span>Resumen</span></button>
       <button class="nav-button" data-panel="insights" type="button"><span class="icon"></span><span>Insights</span></button>
       <button class="nav-button" data-panel="trends" type="button"><span class="icon"></span><span>Tendencias</span></button>
-      <button class="nav-button" data-panel="issues" type="button"><span class="icon"></span><span>Issues</span></button>
-      <button class="nav-button nav-more hidden" type="button" aria-expanded="false" aria-controls="navSecondary"><span class="icon" aria-hidden="true">⋯</span><span>Más</span></button>
-      <div id="navSecondary" class="nav-secondary">
-      <button class="nav-button hidden" data-panel="kanban" data-contact-center-panel type="button"><span class="icon"></span><span>Kanban</span></button>
-      <button class="nav-button hidden" data-panel="notes" data-contact-center-panel type="button"><span class="icon"></span><span>Notas</span></button>
-      <button id="admin-nav" class="nav-button admin-only" data-route="settings" type="button"><span class="icon"></span><span>Administración</span></button>
-      </div>
+      <button class="nav-button" data-panel="issues" data-desktop-panel type="button"><span class="icon"></span><span>Issues</span></button>
+      <button class="nav-button hidden" data-panel="kanban" data-contact-center-panel data-desktop-panel type="button"><span class="icon"></span><span>Kanban</span></button>
+      <button class="nav-button hidden" data-panel="notes" data-contact-center-panel data-desktop-panel type="button"><span class="icon"></span><span>Notas</span></button>
+      <button class="nav-button nav-utility-start" data-route="reports" type="button" title="Informes" aria-label="Informes"></button>
+      <button id="themeToggle" class="nav-button nav-theme-toggle" type="button" title="Cambiar tema" aria-label="Cambiar tema"></button>
+      <button id="admin-nav" class="nav-button admin-only" data-route="settings" aria-label="Administración" type="button"><span class="icon"></span><span class="nav-label-full">Administración</span><span class="nav-label-compact" aria-hidden="true">Admin.</span></button>
     </nav>
     <main id="workspaceContent" tabindex="-1">
       <section id="scopeBar" class="section-head" aria-label="Alcance del workspace">
         <div><span class="section-kicker">Bug Resolution Radar</span><h2 id="sectionTitle">Resumen</h2><p id="sectionRationale">Visión global de las incidencias, su estado y evolución.</p></div>
-        <div class="report-slot">
-          <button class="button report-action" data-route="reports" type="button" title="Presentación" aria-label="Abrir presentación publicada"></button>
-          <button id="themeToggle" class="button" type="button" title="Cambiar tema" aria-label="Cambiar tema"></button>
-        </div>
         <div id="sharedScopeBanner" class="shared-scope-banner hidden" role="status"></div>
         <p class="data-freshness"><strong id="scopeDescription">Sin ámbito</strong> · <span id="dataVersion">Sin datos</span></p>
         <div id="scopeFilters" class="radar-filters" hidden>
@@ -76,7 +62,11 @@
       if (!document.body.classList.contains('auth-pending')) return;
       window.clearTimeout(window.__RADAR_STARTUP_WATCHDOG__);
       document.body.className = 'auth-denied';
-      document.getElementById('accessGateMessage').textContent = message;
+      document.getElementById('accessGate').classList.add('failed');
+      document.getElementById('accessGateTitle').textContent = 'No se pudo iniciar Bug Resolution Radar';
+      const detail = document.getElementById('accessGateMessage');
+      detail.textContent = message;
+      detail.classList.remove('hidden');
       var retry = document.getElementById('accessGateRetry');
       retry.classList.remove('hidden');
       retry.onclick = function () { window.location.reload(); };
@@ -88,14 +78,15 @@
       fail('La interfaz no terminó de arrancar. Recarga la aplicación para reintentar.');
     }, 35000);
     var app = window.__RADAR_APP__ || {};
-    document.querySelector('.access-gate-kicker').textContent =
-      (app.name || 'Bug Resolution Radar') + (app.version ? ' · ' + app.version : '');
+    document.getElementById('accessGateTitle').textContent =
+      'Preparando ' + (app.name || 'Bug Resolution Radar') + '…';
   })();
   </script>
   <?!= _include_('Components'); ?>
   <?!= _include_('Domain'); ?>
   <?!= _include_('Cache'); ?>
   <?!= _include_('Charts'); ?>
+  <?!= _include_('Workbook'); ?>
   <?!= _include_('App'); ?>
 </body>
 </html>

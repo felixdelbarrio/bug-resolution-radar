@@ -61,51 +61,10 @@ h4{ font-size: 15px; line-height: 24px; }
 }
 .skip-link:focus{ top: 16px; }
 
-.access-gate{
-  position: fixed;
-  inset: 0;
-  z-index: 200;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background:
-    radial-gradient(circle at 15% 10%, var(--color-primary-accent-01), transparent 36%),
-    linear-gradient(145deg, var(--color-primary-bg-main) 0%, var(--color-primary-bg-main) 68%, var(--color-primary-bg-main) 100%);
-}
-.auth-ready .access-gate{ display: none; }
-.auth-pending .app-shell,
-.auth-denied .app-shell{ visibility: hidden; }
-.access-gate-card{
-  width: min(100%, 480px);
-  padding: 40px;
-  border-radius: 16px;
-  background: var(--color-primary-bg-alternative);
-  color: var(--color-primary-text-main);
-  box-shadow: var(--shadow-panel);
-}
-.gate-brand{display:inline-flex;align-items:center;padding:var(--space-1) var(--space-2);background:var(--color-primary-bg-main);border-radius:var(--radius-component);margin-bottom:var(--space-4)}
-.access-gate-kicker{
-  margin: 0 0 8px;
-  color: var(--color-primary-text-secondary);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.access-gate h1{ color: var(--color-primary-bg-action-pressed); font-size: 40px; line-height: 48px; }
-.access-gate-card > p:not(.access-gate-kicker){ margin: 12px 0 24px; color: var(--color-primary-text-secondary); }
-.access-gate-progress{ height: 4px; overflow: hidden; border-radius: 4px; background: var(--color-primary-bg-surface); }
-.access-gate-progress span{
-  display: block;
-  width: 42%;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--color-primary-bg-action);
-  animation: gate-progress 1.2s ease-in-out infinite;
-}
-.auth-denied .access-gate-progress{ display: none; }
-.auth-denied .access-gate-card{ border-top: 8px solid var(--color-primary-text-alert); }
+.auth-pending .app-shell,.auth-denied .app-shell{visibility:hidden}
+.auth-ready .loader{pointer-events:none;opacity:0;visibility:hidden}
+.auth-denied .loader{visibility:visible}
+body.admin-route #workspaceCountry,body.admin-route .data-freshness,body.admin-route #scopeFilters{display:none!important}
 
 .panel,
 .panel-card,
@@ -916,11 +875,6 @@ textarea::placeholder{ color: var(--color-primary-text-secondary); }
 @keyframes route-in { from { opacity: 0; transform: translateY(4px); } }
 @keyframes drawer-in { from { transform: translateX(24px); opacity: 0.5; } }
 @keyframes pulse { 50% { transform: scale(1.5); opacity: 0.45; } }
-@keyframes gate-progress {
-  0% { transform: translateX(-110%); }
-  55% { transform: translateX(95%); }
-  100% { transform: translateX(240%); }
-}
 
 @media (max-width: 1023px) {
 
@@ -956,9 +910,9 @@ textarea::placeholder{ color: var(--color-primary-text-secondary); }
   .issue-drawer-panel{ width:100%; max-width:100%; padding:var(--space-2); }
   .transfer-action-row{ justify-content: stretch; }
   .transfer-action-row > *{ flex: 1; }
-  .access-gate{ padding: 16px; }
-  .access-gate-card{ padding: 32px 24px; }
-  .access-gate h1{ font-size: 32px; line-height: 40px; }
+
+
+
   .newsletter-report-actions{ width: 100%; }
   .newsletter-report-actions > *{ width: 100%; justify-content: center; }
   .folder-root-tabs{ display: grid; grid-template-columns: 1fr; }
@@ -972,4 +926,18 @@ textarea::placeholder{ color: var(--color-primary-text-secondary); }
 /* Read-only, materialized Contact Center views. */
 .contact-center-kanban{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 16px; align-items: start; }
 .contact-center-note{ white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Direct mobile toolbar, using the existing shared navigation design tokens. */
+.main-nav .nav-utility-start{margin-inline-start:auto}
+.main-nav #admin-nav{margin-inline-start:0}
+.main-nav .nav-label-compact{display:none}
+@media (max-width:780px),(max-width:960px) and (pointer:coarse){
+  .main-nav [data-desktop-panel]{display:none!important}
+  .main-nav .nav-label-full{display:none}
+  .main-nav .nav-label-compact{display:block}
+  .main-nav .nav-button>span:not(.icon){max-width:100%;min-width:0;overflow-wrap:anywhere;hyphens:auto}
+  .main-nav .nav-utility-start{margin-inline-start:0}
+  .main-nav #admin-nav{margin-inline-start:0}
+  .is-admin .main-nav #admin-nav{display:flex!important}
+}
 </style>

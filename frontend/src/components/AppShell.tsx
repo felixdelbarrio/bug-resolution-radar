@@ -252,7 +252,7 @@ export function AppShell() {
     trendChart: trend, insightsTab: activeInsightTab, insightsViewMode: combo?.viewMode ?? params.insightsViewMode,
     insightsStatus: combo?.selectedStatuses ?? params.insightsStatus, insightsPriority: combo?.selectedPriorities ?? params.insightsPriority,
     insightsFunctionality: combo?.selectedFunctionalities ?? params.insightsFunctionality };
-  const all = { ...applied, scopeMode: "source", contactCenter: "PYME", status: [], priority: [], functionality: [], assignee: [], issueLikeQuery: "", quincenalScope: "Todas", insightsStatus: [], insightsPriority: [], insightsFunctionality: [] };
+  const all = { ...applied, scopeMode: workspace?.hasCountryRollup ? "country" : "source", contactCenter: "PYME", status: [], priority: [], functionality: [], assignee: [], issueLikeQuery: "", quincenalScope: "Todas", insightsStatus: [], insightsPriority: [], insightsFunctionality: [] };
   const initial = { ...all, ...bootstrap.data?.defaultFilters, trendChart: bootstrap.data?.dashboardDefaults.defaultTrendChartId || trend, insightsTab: "evolution", insightsViewMode: "acumulada" };
   function commitFilters(values: RadarFilterValues, action?: string) {
     if (!workspaceReady) return;
@@ -314,6 +314,8 @@ export function AppShell() {
             {icon(panel)}<span>{label}</span>
           </button>
         ))}
+        <button type="button" className={cn("nav-button nav-utility-start", isReports && "active")} aria-current={isReports ? "page" : undefined} onClick={() => navigateWithParams("/reports", { reportMode: isCountryRollupActive ? "period" : "executive" })}>{icon("reports")}<span>Informes</span></button>
+        <button type="button" className="nav-button nav-theme-toggle" title={themeMode === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro"} aria-label={themeMode === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro"} onClick={handleThemeToggle}><span className="icon"><img src={themeMode === "dark" ? "/brand/icons/sun.svg" : "/brand/icons/moon.svg"} alt=""/></span></button>
         <button id="admin-nav" type="button" className={cn("nav-button", isSettings && "active")} aria-current={isSettings ? "page" : undefined} onClick={() => navigateWithParams("/settings")}>
           {icon("settings")}<span>Administración</span>
         </button>
@@ -322,20 +324,16 @@ export function AppShell() {
       <main>
         <section className="section-head" aria-busy={workspaceRefreshing}>
           <div><span className="section-kicker">Bug Resolution Radar</span><h2>{icon(active)} {title}</h2><p>{descriptions[active]}</p></div>
-          <div className="report-slot">
-            <button type="button" className="button report-action" title="Informes" onClick={() => navigateWithParams("/reports", { reportMode: isCountryRollupActive ? "period" : "executive" })}><img src="/brand/icons/presentation.svg" alt=""/>Informes</button>
-            <button type="button" className="button" aria-label={themeMode === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro"} onClick={handleThemeToggle}><img src={themeMode === "dark" ? "/brand/icons/sun.svg" : "/brand/icons/moon.svg"} alt=""/></button>
-          </div>
-          {workspaceRefreshing && <p className="data-freshness" role="status">Actualizando alcance…</p>}
+          {!isSettings && workspaceRefreshing && <p className="data-freshness" role="status">Actualizando alcance…</p>}
           {dataFiltersEnabled && filterWorkspace.isError && <p role="alert">No se pudieron cargar las opciones de filtro. <button className="button" type="button" onClick={() => void filterWorkspace.refetch()}>Reintentar</button></p>}
-          {scopeOptions.length > 0 && <DashboardFilters fields={fields} applied={applied} initial={initial} all={all} onChange={commitFilters} alwaysChips={["scopeMode", "scope", "contactCenter", "trendChart", "insightsTab", "insightsViewMode"]} excludeWhen={{ scope: values => values.scopeMode === "country" }} disabled={!workspaceReady || (dataFiltersEnabled && !filterWorkspace.isSuccess)} />}
+          {!isSettings && scopeOptions.length > 0 && <DashboardFilters fields={fields} applied={applied} initial={initial} all={all} onChange={commitFilters} alwaysChips={["scopeMode", "scope", "contactCenter", "trendChart", "insightsTab", "insightsViewMode"]} excludeWhen={{ scope: values => values.scopeMode === "country" }} disabled={!workspaceReady || (dataFiltersEnabled && !filterWorkspace.isSuccess)} />}
         </section>
-        <div className="geography-tabs" role="group" aria-label="Geografías">
+        {!isSettings && <div className="geography-tabs" role="group" aria-label="Geografías">
           {countryOptions.map(country => {
             const flag = window.RadarBrandCountry(country.country);
-            return <button key={country.country} type="button" className="geography-tab" aria-pressed={selectedCountryValue === country.country} disabled={workspaceLoading || workspaceRefreshing} onClick={() => { if (country.country !== selectedCountryValue) handleScopeChange({ country: country.country, sourceId: "", scopeMode: params.scopeMode }); }}>{flag && <img className="radar-flag" src={flag} alt=""/>}{country.country}</button>;
+            return <button key={country.country} type="button" className="geography-tab" aria-pressed={selectedCountryValue === country.country} disabled={workspaceLoading || workspaceRefreshing} onClick={() => { if (country.country !== selectedCountryValue) handleScopeChange({ country: country.country, sourceId: "", scopeMode: "country" }); }}>{flag && <img className="radar-flag" src={flag} alt=""/>}{country.country}</button>;
           })}
-        </div>
+        </div>}
         {bootstrap.isError ? <section className="inline-notice inline-notice-error" role="alert"><p>No se pudieron cargar los países y datos: {bootstrap.error.message}</p><button className="secondary-button" type="button" onClick={() => void bootstrap.refetch()}>Reintentar</button></section> : null}
         <Outlet context={{ bootstrap: bootstrap.data, workspace, workspaceLoading, workspaceRefreshing, workspaceReady, dashboardState, themeMode, setInsightFilterData } satisfies ShellContextValue} />
       </main>

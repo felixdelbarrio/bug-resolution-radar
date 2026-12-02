@@ -76,8 +76,11 @@ const App = (() => {
     transferOperation: null,
     lastPeriodReport: null,
     newsletterSettings: null,
-    newsletterReportId: '',
+
     settingsTab: 'health',
+    businessCatalog: 'storage',
+    logRecord: 'history',
+    usageAnalytics: null,
     adminConsole: null,
     analyticsReport: null,
     analyticsUserEmail: '',
@@ -123,7 +126,7 @@ const App = (() => {
     'insightsSelection',
     'biaLogo',
     'footer-version',
-    'navSecondary'
+    'accessGateTitle'
   ]);
   let scopeFilters;
   const view = () => $('routeView');
@@ -149,9 +152,12 @@ const App = (() => {
   function showAccessError(error) {
     window.clearTimeout(window.__RADAR_STARTUP_WATCHDOG__);
     document.body.className = 'auth-denied';
+    $('accessGate').classList.add('failed');
+    $('accessGateTitle').textContent = 'No se pudo iniciar Bug Resolution Radar';
     const message = $('accessGateMessage');
     const retry = $('accessGateRetry');
     if (message) {
+      message.classList.remove('hidden');
       message.textContent = error && error.message
         ? error.message
         : 'No se pudo iniciar la WebApp.';
@@ -210,7 +216,9 @@ const App = (() => {
         ...details,
         _telemetry: {
           appVersion: String(suppliedTelemetry.appVersion || app.version || ''),
-          contractVersion: String(suppliedTelemetry.contractVersion || app.contractVersion || '')
+          contractVersion: String(suppliedTelemetry.contractVersion || app.contractVersion || ''),
+          device: /iPad|Tablet|Android(?!.*Mobile)/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'TABLET' :
+            /Mobile|iPhone|iPod/i.test(navigator.userAgent) ? 'MOBILE' : 'DESKTOP'
         }
       },
       userAgent: navigator.userAgent
@@ -321,7 +329,6 @@ const App = (() => {
       window.localStorage.setItem('bug-resolution-radar:theme', state.dark ? 'dark' : 'light');
       if (isShared()) return;
       window.localStorage.setItem(`bug-resolution-radar:preferences:${state.bootstrap.app.contractVersion}`, JSON.stringify({
-        scopeKey: state.scopeKey,
         trendChart: state.trendChart,
         insightsId: state.insightsId,
         issuesView: state.issuesView,
@@ -347,11 +354,12 @@ const App = (() => {
     const reports = document.querySelector('[data-route="reports"]');
     if (reports) {
       const adminReports = isAdmin() && !isShared();
-      reports.innerHTML = UI.icon('presentation') + '<span>Informes</span>';
+      reports.innerHTML = '<span class="icon" aria-hidden="true">' + UI.icon('presentation') + '</span><span>Informes</span>';
       reports.title = adminReports ? 'Newsletter del ámbito completo' : 'Presentación del ámbito completo';
       reports.setAttribute('aria-label', adminReports ? 'Probar o enviar newsletter' : 'Abrir presentación publicada');
     }
-    $('themeToggle').innerHTML = UI.icon(state.dark ? 'sun' : 'moon');
+    $('themeToggle').innerHTML = '<span class="icon" aria-hidden="true">' + UI.icon(state.dark ? 'sun' : 'moon') + '</span>';
+    $('themeToggle').title = state.dark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro';
     $('themeToggle').setAttribute('aria-label', state.dark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro');
   }
 
@@ -361,6 +369,7 @@ const App = (() => {
       button.classList.toggle('active', active);
       if (active) button.setAttribute('aria-current','page'); else button.removeAttribute('aria-current');
     });
+    document.body.classList.toggle('admin-route', state.route === 'settings');
     const key = state.route === 'dashboard' ? state.panel : state.route;
     const [label, rationale] = sections[key] || sections.overview;
     $('sectionTitle').innerHTML = '<span class="icon" aria-hidden="true">' + navigationIcon(key) + '</span> ' + UI.escape(label);
@@ -377,6 +386,32 @@ const App = (() => {
     return scopes.find(scope => scope.scopeMode === 'country') || null;
   }
 
+  // Same region-first, timezone-second strategy as Market Pulse. Never use an
+  // inferred country to extend access; only select from the authorized manifest.
+  function browserCountry(scopes, languages, timeZone) {
+    const names = { AR: 'Argentina', CO: 'Colombia', ES: 'España', MX: 'México', PE: 'Perú', TR: 'Turquía', UY: 'Uruguay', VE: 'Venezuela' };
+    const fold = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const countryFor = code => scopes.find(scope => fold(scope.country) === fold(names[code]) || fold(scope.country) === fold(code))?.country;
+    for (const language of languages || []) {
+      let region;
+      try { region = new Intl.Locale(language).region; } catch (_) {}
+      const country = region && countryFor(region);
+      if (country) return country;
+    }
+    const marketsByZone = { 'Europe/Istanbul': 'TR', 'Europe/Madrid': 'ES', 'Atlantic/Canary': 'ES', 'America/Mexico_City': 'MX', 'America/Bogota': 'CO', 'America/Lima': 'PE', 'America/Montevideo': 'UY', 'America/Caracas': 'VE' };
+    const region = timeZone?.startsWith('America/Argentina/') || timeZone === 'America/Buenos_Aires' ? 'AR' : marketsByZone[timeZone];
+    return (region && countryFor(region)) || countryFor('ES') || scopes[0]?.country || '';
+  }
+
+  function initialScopeKey(bootstrap, shared, languages, timeZone) {
+    const scopes = bootstrap.scopes || [];
+    const initial = scopes.find(scope => scope.scopeKey === bootstrap.initialState?.scopeKey);
+    if (shared) return initial?.scopeKey || scopes[0]?.scopeKey || '';
+    const country = browserCountry(scopes, languages, timeZone);
+    const related = scopes.filter(scope => scope.country === country);
+    return (aggregateScope(related) || related[0] || initial || scopes[0])?.scopeKey || '';
+  }
+
   function filterValues() {
     const active = currentScope();
     const sources = active ? countryScopes(active.country).filter(scope => scope.scopeMode === 'source') : [];
@@ -384,14 +419,15 @@ const App = (() => {
     return { scopeMode: active && active.scopeMode || '', scope: source ? source.scopeKey : '', contactCenter: state.contactCenter, trendChart: state.trendChart, insightsId: state.insightsId };
   }
   function initialFilterValues() {
-    // A scope can only be cleared to a published, authorized individual source.
     const values = filterValues();
-    const scopeMode = isAdmin() && !isShared() && values.scope ? 'source' : values.scopeMode;
+    const active = currentScope();
+    const scopeMode = isAdmin() && !isShared() && active && aggregateScope(countryScopes(active.country))
+      ? 'country' : values.scopeMode;
     return { ...values, scopeMode, contactCenter: isShared() ? (state.bootstrap.initialState.contactCenter || 'PYME') : 'PYME', trendChart: 'timeseries', insightsId: 'evolution' };
   }
   function syncFilterToolbar() {
     const visible = [...$('scopeFilters').querySelectorAll('.filter-field')].some(field => !field.hidden);
-    $('scopeFilters').hidden = !visible;
+    $('scopeFilters').hidden = state.route === 'settings' || !visible;
     if (scopeFilters) { scopeFilters.refresh(); scopeFilters.render(); }
   }
   function syncViewFilters() {
@@ -449,9 +485,6 @@ const App = (() => {
     $('workspaceContactCenterField').hidden = !contactCenterEnabled;
     $('workspaceContactCenter').value = state.contactCenter;
     document.querySelectorAll('[data-contact-center-panel]').forEach(button => button.classList.toggle('hidden', !contactCenterEnabled));
-    const more = document.querySelector('.nav-more');
-    more.classList.toggle('hidden', !contactCenterEnabled && (!isAdmin() || isShared()));
-    if (more.classList.contains('hidden')) more.setAttribute('aria-expanded', 'false');
     if (!contactCenterEnabled && ['kanban', 'notes'].includes(state.panel)) state.panel = 'overview';
     const related = countryScopes(active.country);
     const aggregate = aggregateScope(related);
@@ -1061,7 +1094,7 @@ const App = (() => {
     const root = $('settingsImport');
     if (!root || !isAdmin() || isShared() || window.RadarResponsive.isCompact()) return;
     const epoch = state.navigationEpoch;
-    const stillCurrent = () => epoch === state.navigationEpoch && state.route === 'settings' && state.settingsTab === 'ingest' && root.isConnected;
+    const stillCurrent = () => epoch === state.navigationEpoch && state.route === 'settings' && state.settingsTab === 'business' && state.businessCatalog === 'ingest' && root.isConnected;
     const validation = state.transferValidation;
     const administration = state.bootstrap.administration || {};
     if (!administration.importReady) {
@@ -1075,7 +1108,8 @@ const App = (() => {
       </section>`;
       $('openImportSettings').addEventListener('click', async () => {
         state.navigationEpoch += 1;
-        state.settingsTab = 'drive';
+        state.settingsTab = 'business';
+        state.businessCatalog = 'storage';
         await renderSettings();
       });
       return;
@@ -1198,6 +1232,293 @@ const App = (() => {
     state.newsletterSettings.recipients = recipients;
   }
 
+  const adminPageSize = 10;
+  let adoptionFilters = { query: '' }, adoptionCohort = 'dau', adoptionPage = 0, renderedAdoptionTrend;
+  const usageDateLabel = day => new Intl.DateTimeFormat('es-ES',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(day+'T00:00:00Z'));
+  const usageFmt = (value, digits) => Number(value).toLocaleString('es-ES',{maximumFractionDigits:digits});
+  const usageViewLabel = value => (sections[value] || [value || '—'])[0];
+  const usageActionLabel = value => ({navigation:'Apertura de sección',admin_navigation:'Navegación de administración',settings_tab_selected:'Navegación de administración',trend_chart_selected:'Filtro de gráfico',insights_section_selected:'Filtro de lectura',presentation_open:'Abrir presentación',issues_layout_selected:'Vista de incidencias'})[value] || String(value || '').replaceAll('_',' ');
+    const usageMetric=card=>`<article class="metric-card ${card.accent?"accent":""}"><div class="metric-label">${UI.escape(card.label)}</div><div class="metric-value ${UI.escape(card.valueClass||"")}">${UI.escape(card.value)} <small>${UI.escape(card.suffix||"")}</small></div><div class="metric-foot ${UI.escape(card.footClass||"")}">${UI.escape(card.foot||"")}</div></article>`;
+    const usageMetrics=cards=>(cards||[]).map(usageMetric).join("");
+
+    function adminDataTable(columns,rows){
+      return '<div class="table-wrap"><table><thead><tr>'+columns.map(x=>'<th scope="col">'+UI.escape(x)+'</th>').join("")+
+        '</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((x,i)=>'<td data-label="'+UI.escape(columns[i])+'">'+UI.escape(String(x??""))+'</td>').join("")+
+          '</tr>').join("")+'</tbody></table></div>';
+    }
+
+    function renderAdminPagination(id,count,page,onPage,pageSize=adminPageSize){
+      const target=$(id), pages=Math.max(1,Math.ceil(count/pageSize));
+      const current=Math.min(page,pages-1);
+      target.innerHTML=pages>1?`<button class="button" type="button" data-step="-1" ${current?"":"disabled"}>Anterior</button>
+        <span>${current+1} / ${pages}</span><button class="button" type="button" data-step="1" ${current+1<pages?"":"disabled"}>Siguiente</button>`:"";
+      target.onclick=event=>{
+        const step=event.target.dataset.step;
+        if(!step)return;
+        onPage(current+Number(step));
+        (target.querySelector(`[data-step="${step}"]:not(:disabled)`)||target.querySelector("button:not(:disabled)"))?.focus();
+      };
+      return current;
+    }
+
+
+    function exportAdminRows(name,header,rows){
+      const file=window.RadarWorkbook.build([{name,filters:[],header,rows}]);
+      const url=URL.createObjectURL(file), link=document.createElement('a');
+      link.href=url;link.download='Bug Resolution Radar - '+name+'.xlsx';link.click();
+      window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
+
+    function renderAdminActivity(target,days,label,primary,heading="Actividad diaria"){
+      const root=$(target);
+      if(!days.length){root.innerHTML=UI.empty("Sin actividad diaria","");return}
+      const max=Math.max(1,...days.map(primary));
+      const months=new Map();
+      for(const day of days){const key=day.date.slice(0,7);months.set(key,(months.get(key)||0)+1)}
+      const monthFormat=new Intl.DateTimeFormat("es-ES",{month:"long",year:"numeric",timeZone:"UTC"});
+      const control=(step,caption)=>`<button type="button" class="button activity-control" data-step="${step}" aria-label="${caption}">${step<0?"‹":"›"}</button>`;
+      root.innerHTML=`<section class="activity-timeline"><div class="activity-heading"><div><strong>${UI.escape(heading)}</strong>
+        <p class="activity-range small muted" aria-live="polite"></p></div><button type="button" class="button" data-step="end">Últimos días</button></div>
+        <div class="activity-navigation">${control(-1,"Ver días anteriores")}<ul class="activity-chart" tabindex="0" aria-label="${UI.escape(label)}">${days.map((day,i)=>{
+          const month=day.date.slice(0,7), value=primary(day);
+          const description=`${usageDateLabel(day.date)} · ${UI.formatNumber(value)} ${label.toLocaleLowerCase("es-ES")}`;
+          return `<li class="activity-column ${(Number(day.date.slice(0,4))*12+Number(day.date.slice(5,7))) & 1 ? 'activity-month-alternate' : ''}" data-date="${day.date}" aria-label="${UI.escape(description)}" title="${UI.escape(description)}"><span>${UI.formatNumber(value)}</span>
+            <div class="activity-bars"><i style="height:${100*value/max}%"></i></div>
+            <time datetime="${day.date}">${day.date.slice(8)}</time>${days[i-1]?.date.slice(0,7)!==month?`<span class="activity-month" style="--days:${months.get(month)}">${UI.escape(monthFormat.format(new Date(month+"-01T00:00:00Z")))}</span>`:""}</li>`;
+        }).join("")}</ul>${control(1,"Ver días siguientes")}</div></section>`;
+      const chart=root.querySelector(".activity-chart"), range=root.querySelector(".activity-range");
+      const earlier=root.querySelector('[data-step="-1"]'), later=root.querySelector('[data-step="1"]'), latest=root.querySelector('[data-step="end"]');
+      const step=()=>chart.children[1]?.offsetLeft-chart.children[0].offsetLeft||chart.children[0].offsetWidth||1;
+      const update=()=>{
+        const left=chart.scrollLeft, width=step();
+        earlier.disabled=left<=1;later.disabled=latest.disabled=left+chart.clientWidth>=chart.scrollWidth-1;
+        const first=Math.min(days.length-1,Math.floor((left+1)/width));
+        const last=Math.min(days.length-1,Math.max(first,Math.ceil((left+chart.clientWidth-1)/width)-1));
+        const text=`${usageDateLabel(days[first].date)} – ${usageDateLabel(days[last].date)}`;
+        if(range.textContent!==text)range.textContent=text;
+      };
+      const navigate=direction=>{
+        const page=step()*Math.max(1,Math.floor(chart.clientWidth/step())-1);
+        chart.scrollLeft=direction==="end"?chart.scrollWidth:direction==="start"?0:chart.scrollLeft+direction*page;
+        update();
+      };
+      [earlier,later,latest].forEach(button=>button.onclick=()=>navigate(button===latest?"end":Number(button.dataset.step)));
+      chart.onkeydown=event=>{
+        const direction={ArrowLeft:-1,ArrowRight:1,PageUp:-1,PageDown:1,Home:"start",End:"end"}[event.key];
+        if(direction!==undefined){event.preventDefault();navigate(direction)}
+      };
+      chart.addEventListener("scroll",update,{passive:true});
+      navigate("end");
+    }
+
+
+    function renderAdminAdoption(usage){
+      if(!usage)return;
+
+      const trend=usage.adoptionTrend||usage.dailyTrend||[], asOf=Date.parse(usage.generatedAt);
+      const query=adoptionFilters.query.trim().toLowerCase();
+      const candidates=(usage.adoptionUsers||[]).filter(row=>row.email.includes(query));
+      const since=(row,days)=>Date.parse(row.lastSeenAt)>=asOf-days*86400000;
+      const recent=candidates.filter(row=>since(row,30)).map(row=>({...row,sessions:row.recentSessions,events:row.recentEvents}));
+      const cohorts=[
+        {key:"dau",label:"DAU",hint:"Usuarios · 24 horas",rows:recent.filter(row=>since(row,1))},
+        {key:"wau",label:"WAU",hint:"Usuarios · 7 días",rows:recent.filter(row=>since(row,7))},
+        {key:"mau",label:"MAU",hint:"Usuarios · 30 días",rows:recent},
+        {key:"returning",label:"Recurrentes",hint:"Más de una sesión · 30 días",rows:recent.filter(row=>row.sessions>1)},
+        {key:"total",label:"Total usuarios",hint:"Usuarios · registros retenidos",rows:candidates}
+      ];
+      const selected=cohorts.find(item=>item.key===adoptionCohort), matched=selected.rows;
+      if(trend!==renderedAdoptionTrend || !$("admin-adoption-chart").firstChild){
+        renderAdminActivity("admin-adoption-chart",trend,"Usuarios",day=>day.users||0,"Usuarios por día");
+        renderedAdoptionTrend=trend;
+      }
+      const metrics=$("admin-adoption-metrics");
+      metrics.innerHTML=cohorts.map(item=>`<button type="button" class="metric" data-cohort="${item.key}" aria-pressed="${item===selected}"><span>${item.label}</span><strong>${UI.formatNumber(item.rows.length)}</strong><small>${item.hint}</small></button>`).join("");
+      metrics.onclick=event=>{
+        const key=event.target.closest("[data-cohort]")?.dataset.cohort;
+        if(key&&key!==adoptionCohort){adoptionCohort=key;adoptionPage=0;renderAdminAdoption(usage);metrics.querySelector(`[data-cohort="${key}"]`)?.focus()}
+      };
+      const coverage=usage.tracking||{};
+      const sessions=matched.reduce((sum,row)=>sum+row.sessions,0),events=matched.reduce((sum,row)=>sum+row.events,0);
+      const scoped=["dau","wau"].includes(selected.key)?" · sesiones y eventos de 30 días":"";
+      $("admin-adoption-summary").textContent=`${selected.label} · ${UI.formatNumber(matched.length)} usuarios · ${UI.formatNumber(sessions)} sesiones · ${UI.formatNumber(events)} eventos${scoped}${coverage.truncated?` · Cobertura parcial desde ${UI.formatDate(coverage.coverageStart)}`:""}${coverage.excludedAnonymous?` · ${UI.formatNumber(coverage.excludedAnonymous)} eventos sin identidad excluidos`:''}${coverage.excludedInvalid?` · ${UI.formatNumber(coverage.excludedInvalid)} eventos inválidos excluidos`:''}`;
+      adoptionPage=renderAdminPagination("admin-adoption-pagination",matched.length,adoptionPage,page=>{adoptionPage=page;renderAdminAdoption(usage)});
+      $("admin-adoption-rows").innerHTML=adminDataTable(["Usuario","Último acceso","Sesiones registradas","Eventos registrados","Primer acceso"],
+        matched.slice(adoptionPage*adminPageSize,(adoptionPage+1)*adminPageSize).map(row=>[row.email,UI.formatDate(row.lastSeenAt),row.sessions,row.events,UI.formatDate(row.firstSeenAt)]));
+
+    }
+
+    function usageDelta(value){if(!Number.isFinite(value))return{value:"Nuevo",tone:"delta-up"};return{value:`${value>0?"+":""}${usageFmt(value,1)}%`,tone:value>0?"delta-up":value<0?"delta-down":""}}
+
+    function renderAdminUsage(usage){const k=usage.kpis||{},wow=usage.weekOverWeek||{},topView=(usage.topViews||[])[0],usersDelta=usageDelta(wow.usersChangePct),sessionsDelta=usageDelta(wow.sessionsChangePct);$("admin-usage-kpis").innerHTML=usageMetrics([{label:"Usuarios hoy",value:UI.formatNumber(k.usersToday),foot:`${UI.formatNumber(k.sessionsToday)} sesiones`,accent:true},{label:"Usuarios este mes",value:UI.formatNumber(k.usersMonth),foot:`${UI.formatNumber(k.sessionsMonth)} sesiones`},{label:"Usuarios este año",value:UI.formatNumber(k.usersYear),foot:`${UI.formatNumber(k.sessionsYear)} sesiones`},{label:"Interacciones hoy",value:UI.formatNumber(k.eventsToday),foot:"Vistas, filtros y acciones"},{label:"Incidencias este mes",value:UI.formatNumber(k.errorsMonth),foot:"Errores de experiencia",valueClass:k.errorsMonth?"delta-down":"delta-up"}]);$("usage-wow-users").textContent=usersDelta.value;$("usage-wow-users").className=usersDelta.tone;$("usage-wow-users-copy").textContent=`${UI.formatNumber(wow.users)} esta semana vs. ${UI.formatNumber(wow.previousUsers)} en el mismo tramo anterior`;$("usage-wow-sessions").textContent=sessionsDelta.value;$("usage-wow-sessions").className=sessionsDelta.tone;$("usage-wow-sessions-copy").textContent=`${UI.formatNumber(wow.sessions)} sesiones vs. ${UI.formatNumber(wow.previousSessions)}`;$("usage-favorite-view").textContent=topView?usageViewLabel(topView.key):"Sin datos";$("usage-favorite-view-copy").textContent=topView?`${UI.formatNumber(topView.count)} visitas registradas este año`:"La medición comienza con esta versión";renderUsageTrend(usage.dailyTrend||[]);renderUsageRanking("admin-usage-views",usage.topViews||[],usageViewLabel);renderUsageRanking("admin-usage-actions",usage.topActions||[],usageActionLabel);renderUsageRanking("admin-usage-devices",usage.devices||[],value=>({DESKTOP:"Ordenador",MOBILE:"Móvil",TABLET:"Tablet",UNKNOWN:"Sin identificar"})[value]||value);renderUsagePeople("admin-most-active",usage.mostActive||[]);renderUsagePeople("admin-least-active",usage.leastActive||[]);const tracking=usage.tracking||{},start=tracking.coverageStart?UI.formatDate(tracking.coverageStart):"sin actividad";$("usage-coverage").textContent=`Desde ${start} · ${UI.formatNumber(tracking.rowsAnalyzed||0)} eventos${tracking.truncated?" · lectura limitada":""}${tracking.excludedAnonymous?` · ${UI.formatNumber(tracking.excludedAnonymous)} sin identidad excluidos`:""}${tracking.excludedInvalid?` · ${UI.formatNumber(tracking.excludedInvalid)} inválidos excluidos`:""}`}
+    function renderUsageTrend(rows,target="admin-usage-trend"){if(!rows.length){$(target).innerHTML=UI.empty("Sin telemetría","La actividad aparecerá tras los primeros accesos.");return}const max=Math.max(1,...rows.map(row=>Math.max(row.users||0,row.sessions||0)));$(target).innerHTML=`<div class="usage-trend-legend"><span><i class="users"></i>Usuarios</span><span><i class="sessions"></i>Sesiones</span></div><div class="usage-trend-bars">${rows.map(row=>`<article class="usage-trend-day" title="${UI.escape(`${row.date}: ${row.users} usuarios, ${row.sessions} sesiones, ${row.events} interacciones`)}"><div><i class="users" style="height:${Math.max(row.users?8:0,(row.users||0)/max*100)}%"></i><i class="sessions" style="height:${Math.max(row.sessions?8:0,(row.sessions||0)/max*100)}%"></i></div><strong>${UI.formatNumber(row.users)}</strong><span>${UI.escape(new Intl.DateTimeFormat("es-ES",{day:"2-digit",month:"short"}).format(new Date(`${row.date}T12:00:00`)))}</span></article>`).join("")}</div>`}
+    function renderUsageRanking(id,rows,labeler){if(!rows.length){$(id).innerHTML=UI.empty("Sin actividad","Aún no hay eventos suficientes para ordenar.");return}const max=Math.max(...rows.map(row=>row.count),1),total=rows.reduce((sum,row)=>sum+row.count,0);$(id).innerHTML=rows.slice(0,8).map((row,index)=>`<article class="usage-rank-row"><span>${index+1}</span><div><strong>${UI.escape(labeler(row.key))}</strong><i><b style="width:${row.count/max*100}%"></b></i></div><em>${UI.formatNumber(row.count)}<small>${total?` · ${usageFmt(row.count/total*100,0)}%`:""}</small></em></article>`).join("")}
+    function renderUsagePeople(id,rows){if(!rows.length){$(id).innerHTML=UI.empty("Sin usuarios medidos","La clasificación aparecerá con los primeros accesos.");return}$(id).innerHTML=`<table class="admin-table"><thead><tr><th>Usuario</th><th>Días</th><th>Sesiones</th><th>Vistas</th><th>Último uso</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${UI.escape(row.email)}</td><td>${UI.formatNumber(row.activeDays)}</td><td>${UI.formatNumber(row.sessions)}</td><td>${UI.formatNumber(row.views)}</td><td>${UI.escape(UI.formatDate(row.lastSeenAt))}${row.errors?`<small class="delta-down">${UI.formatNumber(row.errors)} incidencias</small>`:""}</td></tr>`).join("")}</tbody></table>`}
+
+  function bindAdoption(usage) {
+    const root = $('admin-adoption-filters');
+    const defaults = { query: '' };
+    const filters = window.RadarFilters.create(root, {
+      applied: () => ({ ...adoptionFilters }), initial: () => ({ ...defaults }), all: () => ({ ...defaults }),
+      commit: values => { adoptionFilters = { query: String(values.query || '') }; adoptionPage = 0; filters.render(); renderAdminAdoption(usage); }
+    });
+    filters.render();
+    renderAdminAdoption(usage);
+  }
+  function bindAdminTabs() {
+    const buttons = Array.from(view().querySelectorAll('[data-settings-tab]'));
+    const visible = buttons.filter(button => !button.classList.contains('desktop-only') || !window.RadarResponsive.isCompact());
+    const activate = async button => {
+      state.navigationEpoch += 1;
+      state.settingsTab = button.dataset.settingsTab;
+      if (state.settingsTab === 'logs') {
+        if (state.logRecord === 'history') state.newsletterSettings = null;
+        else state.analyticsReport = null;
+      }
+      showRouteLoading('Cargando configuración…');
+      trackEvent('settings_tab_selected', { tab: state.settingsTab });
+      try { await renderSettings(); view().querySelector('[aria-selected="true"]')?.focus(); } catch (error) { UI.message(error.message, 'error'); view().innerHTML=UI.empty('No se pudo cargar la sección',error.message); }
+    };
+    buttons.forEach(button => {
+      button.onclick = () => activate(button);
+      button.onkeydown = event => {
+        const index = visible.indexOf(button);
+        const next = ({ArrowRight:(index+1)%visible.length,ArrowLeft:(index-1+visible.length)%visible.length,Home:0,End:visible.length-1})[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        visible[next].focus();
+      };
+    });
+  }
+
+  let subscriberPage = 0;
+  let subscriberFilters = { query: '', status: '', scope: '' };
+  function bindSubscriptions(newsletter) {
+    const reports = newsletter.reports || [];
+    const byScope = new Map(reports.map(report => [report.scopeKey, report]));
+    const rows = newsletter.recipients || [];
+    const audit = newsletter.audit || [];
+    const defaults = { query: '', status: '', scope: '' };
+    const filters = window.RadarFilters.create($('subscriber-filters'), {
+      applied: () => ({ ...subscriberFilters }), initial: () => ({ ...defaults }), all: () => ({ ...defaults }),
+      commit: values => { subscriberFilters = values; subscriberPage = 0; filters.render(); render(); }
+    });
+    const reportOptions = reports.map(report => `<option value="${UI.escape(report.reportId)}">${UI.escape(report.label)}</option>`).join('');
+    $('admin-subscriber-report').innerHTML = reportOptions;
+    $('newsletter-test-report').innerHTML = reportOptions;
+    $('newsletter-test-form').querySelector('button').disabled = !newsletter.sender.ready || !reports.length;
+    const lastDelivery = row => {
+      const records = audit.filter(item => item.mode === 'send' && item.status === 'sent' && item.scopeKey === row.scopeKey &&
+        Array.isArray(item.recipients) && item.recipients.some(value => String(value).toLowerCase() === row.email.toLowerCase()));
+      const stamp = records.map(item => item.createdAt).sort().pop();
+      return stamp ? UI.formatDate(stamp) : '—';
+    };
+    const editor = $('admin-subscription-editor');
+    const openEditor = row => {
+      editor.hidden = false;
+      $('admin-subscriber-title').textContent = row ? 'Editar suscripción' : 'Alta manual';
+      $('admin-subscriber-save').textContent = row ? 'Guardar cambios' : 'Crear suscripción';
+      $('admin-subscriber-email').value = row?.email || '';
+      $('admin-subscriber-email').readOnly = Boolean(row);
+      $('admin-subscriber-report').disabled = Boolean(row);
+      $('admin-subscriber-report').value = row ? byScope.get(row.scopeKey)?.reportId || '' : reports[0]?.reportId || '';
+      $('admin-newsletter-enabled').checked = row ? row.active : true;
+      $('admin-subscriber-error').classList.add('hidden');
+      $('admin-subscriber-email').focus();
+      editor.scrollIntoView({block:'nearest'});
+    };
+    function render() {
+      const query = String(subscriberFilters.query || '').trim().toLowerCase();
+      const filtered = rows.filter(row => row.email.toLowerCase().includes(query) &&
+        (!subscriberFilters.scope || row.scopeKey === subscriberFilters.scope) &&
+        (!subscriberFilters.status || (subscriberFilters.status === 'ACTIVE') === row.active));
+      $('admin-subscriber-results').textContent = `${UI.formatNumber(filtered.length)} suscripciones · ${UI.formatNumber(filtered.filter(row=>row.active).length)} activas`;
+      subscriberPage = renderAdminPagination('admin-subscriber-pagination',filtered.length,subscriberPage,page=>{subscriberPage=page;render()});
+      const selected = filtered.slice(subscriberPage*adminPageSize,(subscriberPage+1)*adminPageSize);
+      const headings = ['Suscriptor','Ámbito','Estado','Último envío','Acciones'];
+      $('admin-subscribers').innerHTML = selected.length ? `<div class="table-wrap"><table class="subscriber-table"><caption class="visually-hidden">Suscripciones del equipo</caption><thead><tr>${headings.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${selected.map((row,index)=>`<tr><td data-label="Suscriptor"><strong>${UI.escape(row.email)}</strong></td><td data-label="Ámbito">${UI.escape(row.scopeLabel)}${byScope.has(row.scopeKey) ? '' : '<small class="muted"> · Sin informe activo</small>'}</td><td data-label="Estado"><span class="status-pill" data-state="${row.active?'positive':''}">${row.active?'Activa':'Desactivada'}</span></td><td data-label="Último envío">${UI.escape(lastDelivery(row))}</td><td data-label="Acciones"><div class="actions"><button type="button" class="button" data-action="edit" data-index="${index}" ${byScope.has(row.scopeKey)?'':'disabled'}>Editar</button>${row.active && byScope.has(row.scopeKey)?`<button type="button" class="button" data-action="delete" data-index="${index}">Dar de baja</button>`:''}</div></td></tr>`).join('')}</tbody></table></div>` : UI.empty('Sin suscripciones','No hay suscripciones que coincidan con los filtros.');
+      $('admin-subscribers').onclick = async event => {
+        const button = event.target.closest('[data-action]'); if (!button) return;
+        const row = selected[Number(button.dataset.index)]; if (!row || !byScope.has(row.scopeKey)) return;
+        if (button.dataset.action === 'edit') { openEditor(row); return; }
+        if (!window.confirm(`¿Dar de baja a ${row.email} en ${row.scopeLabel}?`)) return;
+        button.disabled = true;
+        try {
+          const recipient = await RPC.call('saveNewsletterRecipient',{ reportId:byScope.get(row.scopeKey).reportId,email:row.email,active:false });
+          applyNewsletterRecipient(recipient);
+          await renderSettings();
+        } catch (error) { UI.message(error.message,'error'); button.disabled=false; }
+      };
+      const exportButton = $('admin-subscriber-export');
+      exportButton.disabled = !filtered.length;
+      exportButton.onclick = () => exportAdminRows('Suscripciones',headings.slice(0,-1),filtered.map(row=>[row.email,row.scopeLabel,row.active?'Activa':'Desactivada',lastDelivery(row)]));
+    }
+    $('admin-add-subscriber').disabled = !reports.length;
+    $('admin-add-subscriber').onclick = () => openEditor(null);
+    $('admin-subscriber-cancel').onclick = () => { editor.hidden=true; $('admin-add-subscriber').focus(); };
+    $('recipientForm').onsubmit = async event => {
+      event.preventDefault(); const button = $('admin-subscriber-save'), errorPanel = $('admin-subscriber-error');
+      button.disabled=true; errorPanel.classList.add('hidden');
+      try {
+        const recipient = await RPC.call('saveNewsletterRecipient',{reportId:$('admin-subscriber-report').value,email:$('admin-subscriber-email').value,active:$('admin-newsletter-enabled').checked});
+        applyNewsletterRecipient(recipient); UI.message('Suscripción guardada.','success'); await renderSettings();
+      } catch (error) { errorPanel.textContent=error.message; errorPanel.classList.remove('hidden'); button.disabled=false; }
+    };
+    $('newsletter-test-form').onsubmit = async event => {
+      event.preventDefault(); const button = event.currentTarget.querySelector('button'), result = $('newsletter-test-result');
+      button.disabled=true; result.hidden=false; result.classList.remove('error'); result.textContent='Enviando prueba…';
+      try {
+        await RPC.call('sendPeriodNewsletter',$('newsletter-test-report').value,'test');
+        result.textContent = 'Prueba enviada al administrador conectado.';
+        const fresh = await RPC.call('getNewsletterSettings');
+        state.newsletterSettings = fresh;
+        if (state.route === 'settings' && state.settingsTab === 'subscribers') {
+          await renderSettings();
+          const status = $('newsletter-test-result');
+          status.hidden = false; status.textContent = 'Prueba enviada al administrador conectado.';
+        }
+      } catch (error) { result.classList.add('error'); result.textContent=error.message; }
+      finally { button.disabled=false; }
+    };
+    filters.render(); render();
+  }
+
+  const logPageSize = 20;
+  let logFilters = {query:'',start:'',end:''}, logPage = 0;
+
+  function bindAdminHistory(newsletter) {
+    const source = (newsletter.audit || []).slice().sort((left,right) =>
+      String(right.createdAt || '').localeCompare(String(left.createdAt || '')));
+    const defaults = {query:'',start:'',end:''};
+    const fields = item => [item.createdAt,item.mode,item.status,item.recipientCount,item.subject,item.bodyText,item.slidesUrl];
+    const filters = window.RadarFilters.create($('admin-log-filters'), {
+      applied: () => ({...logFilters}), initial: () => ({...defaults}), all: () => ({...defaults}),
+      commit: values => {logFilters = values; logPage = 0; render();}
+    });
+    function render() {
+      const query = logFilters.query.trim().toLocaleLowerCase();
+      const rows = source.filter(row => {
+        const record = fields(row), day = String(record[0] || '').slice(0,10);
+        return (!logFilters.start || day >= logFilters.start) && (!logFilters.end || day <= logFilters.end) &&
+          (!query || record.some(value => String(value ?? '').toLocaleLowerCase().includes(query)));
+      });
+      filters.render();
+      const dayCount = new Set(rows.map(row => String(row.createdAt || '').slice(0,10)).filter(Boolean)).size;
+      $('admin-log-metrics').innerHTML = [
+        {label:'Registros',value:UI.formatNumber(rows.length)},
+        {label:'Registros disponibles',value:UI.formatNumber(source.length)},
+        {label:'Días con actividad',value:UI.formatNumber(dayCount)},
+        {label:'Último registro',value:rows.length ? UI.formatDate(rows[0].createdAt) : '—'}
+      ].map(card=>`<article class="metric"><span>${UI.escape(card.label)}</span><strong>${UI.escape(card.value)}</strong></article>`).join('');
+      logPage = renderAdminPagination('admin-log-pagination',rows.length,logPage,page=>{logPage=page;render()},logPageSize);
+      $('admin-log-history').innerHTML = rows.slice(logPage*logPageSize,(logPage+1)*logPageSize).map(item=>`<details class="insight-detail-block"><summary>${UI.escape(UI.formatDate(item.createdAt))} · ${UI.escape(item.mode)} · ${UI.escape(item.status)} · ${UI.formatNumber(item.recipientCount)} destinatarios</summary><p><strong>${UI.escape(item.subject)}</strong></p><pre class="audit-body">${UI.escape(item.bodyText)}</pre>${item.slidesUrl?`<a href="${UI.escape(item.slidesUrl)}" target="_blank" rel="noopener noreferrer">Abrir presentación ↗</a>`:''}</details>`).join('') || '<p>Sin envíos registrados para esta selección.</p>';
+      const button = $('admin-log-export');
+      button.disabled = !rows.length;
+      button.onclick = () => exportAdminRows('Histórico de envíos',['Fecha','Tipo','Estado','Destinatarios','Asunto','Contenido','Presentación'],rows.map(fields));
+    }
+    render();
+  }
+
   async function renderSettings() {
     if (!isAdmin() || isShared()) {
       state.route = 'dashboard';
@@ -1206,53 +1527,36 @@ const App = (() => {
     }
     const epoch = state.navigationEpoch;
     const tabs = [
-      ['health', 'Estado de la WebApp'],
-      ['drive', 'Carpeta de Drive'],
-      ['sources', 'Fuentes JIRA'],
-      ['newsletter', 'Newsletter'],
-      ['analytics', 'Adopción y analítica'],
-      ['summary', 'Gráficos de Resumen'],
-      ['ingest', 'Ingesta']
+      ['health','Panel de control'], ['usage','Adopción'], ['usage-analysis','Analítica'],
+      ['subscribers','Suscripciones'], ['business','Configuración de negocio'], ['logs','Logs']
     ];
-    const activeTab = tabs.some(tab => tab[0] === state.settingsTab) &&
-      !(state.settingsTab === 'ingest' && window.RadarResponsive.isCompact())
-      ? state.settingsTab
-      : 'health';
+    const activeTab = tabs.some(tab => tab[0] === state.settingsTab) ? state.settingsTab : 'health';
+    if (window.RadarResponsive.isCompact() && state.businessCatalog === 'ingest') state.businessCatalog = 'storage';
     state.settingsTab = activeTab;
-    const needsAdminConsole = ['health', 'drive', 'sources', 'summary'].includes(activeTab);
-    if (needsAdminConsole && !state.adminConsole) {
-      state.adminConsole = await RPC.call('getAdminConsole', state.scopeKey, state.contactCenterCountry ? state.contactCenter : '');
+    if (['health','business'].includes(activeTab) && !state.adminConsole) state.adminConsole = await RPC.call('getAdminConsole');
+    if (['usage','usage-analysis'].includes(activeTab) && !state.usageAnalytics) {
+      state.usageAnalytics = await RPC.call('getUsageAnalytics');
     }
     if (epoch !== state.navigationEpoch || state.route !== 'settings') return;
     let body = '';
     const consoleData = state.adminConsole || {};
-    if (activeTab === 'ingest') {
-      body = '<div id="settingsImport" class="desktop-only"></div>';
-    } else if (activeTab === 'health') {
+    if (activeTab === 'health') {
       const health = consoleData.health || {};
-      body = `<section class="page-stack">
-        <div class="overview-kpi-grid">
-          ${[
-            { label: 'Estado', value: health.status, hint: health.accessPolicy },
-            { label: 'Última importación', value: UI.formatDate(health.lastImportAt), hint: `${UI.formatNumber(health.importedRecords)} registros` },
-            { label: 'Newsletter', value: UI.formatNumber(health.newsletterRecipientsSent), hint: 'destinatarios del snapshot' },
-            { label: 'Analítica', value: UI.formatNumber(health.analyticsUsers), hint: `${UI.formatNumber(health.analyticsEvents)} eventos` },
-            { label: 'Proyección', value: formatFileSize(health.projectionBytes), hint: health.dataVersion || 'Sin versión' },
-            { label: 'Presentación', value: UI.formatNumber(health.reportSlides), hint: 'diapositivas' }
-          ].map(UI.kpi).join('')}
-        </div>
-        <section class="panel-card page-stack">
-          <h3>Versiones y accesos</h3>
-          <p><strong>WebApp ${UI.escape(health.appVersion || state.bootstrap.app.version || '—')}</strong> · contrato ${UI.escape(health.contractVersion || state.bootstrap.app.contractVersion)}</p>
-          <p>Generado: ${UI.escape(UI.formatDate(health.generatedAt))}</p>
-          <a href="${UI.escape(health.versionUrl)}" target="_blank" rel="noopener">Abrir versión consultada ↗</a>
-          ${health.slidesUrl ? `<a href="${UI.escape(health.slidesUrl)}" target="_blank" rel="noopener">Abrir presentación ↗</a>` : ''}
-        </section>
-      </section>`;
-    } else if (activeTab === 'drive') {
+      body = `<section class="page-stack"><div class="overview-kpi-grid">${[
+        {label:'Estado',value:health.status,hint:health.accessPolicy},
+        {label:'Última importación',value:UI.formatDate(health.lastImportAt),hint:'Última ejecución completada'},
+        {label:'Ámbitos publicados',value:UI.formatNumber(health.publishedScopes),hint:'Todos los países'},
+        {label:'Presentaciones',value:UI.formatNumber(health.publishedReports),hint:'Informes activos'},
+        {label:'Newsletter',value:UI.formatNumber(health.newsletterRecipientsSent),hint:'Entregas registradas'},
+        {label:"Analítica",value:UI.formatNumber(health.analyticsUsers),hint:UI.formatNumber(health.analyticsEvents)+" eventos"}
+      ].map(UI.kpi).join('')}</div><section class="panel page-stack"><h3>Versiones y accesos</h3><p><strong>WebApp ${UI.escape(health.appVersion || state.bootstrap.app.version || '—')}</strong> · contrato ${UI.escape(health.contractVersion || state.bootstrap.app.contractVersion)}</p><p>Generado: ${UI.escape(UI.formatDate(health.generatedAt))}</p>${health.applicationUrl?`<a href="${UI.escape(health.applicationUrl)}" target="_blank" rel="noopener">Abrir aplicación ↗</a>`:''}</section></section>`;
+    } else if (activeTab === 'business') {
+      if (state.businessCatalog === 'ingest') {
+        body = '<div id="settingsImport" class="desktop-only"></div>';
+      } else if (state.businessCatalog === 'storage') {
       const folder = consoleData.reportDriveFolder || null;
       body = `<section class="page-stack">
-        <section class="panel-card page-stack">
+        <section class="panel page-stack">
           <h3>Carpeta de informes</h3>
           <p class="minor-copy">Introduce el ID de la carpeta de Google Drive o pega su URL completa.</p>
           ${folder ? `<a href="${UI.escape(folder.url)}" target="_blank" rel="noopener">${UI.escape(folder.name)} ↗</a>` : '<p>Sin carpeta configurada.</p>'}
@@ -1260,106 +1564,7 @@ const App = (() => {
           <button class="action-button" type="submit">Guardar carpeta</button></form>
         </section>
       </section>`;
-    } else if (activeTab === 'sources') {
-      body = `<section class="panel-card page-stack">
-        <h3>Fuentes JIRA de la vista seleccionada</h3>
-        <p class="minor-copy">Información inmutable transportada por el snapshot activo.</p>
-        <div class="source-list">${(consoleData.jiraSources || []).map(source =>
-          `<article class="source-list-row"><div><strong>${UI.escape(source.alias)}</strong>
-          <p>${UI.escape(source.poTeamLeader || 'Sin PO / Team Leader')}</p></div>
-          ${source.dashboardUrl ? `<a class="ghost-button" href="${UI.escape(source.dashboardUrl)}" target="_blank" rel="noopener">Cuadro JIRA ↗</a>` : '<span>Sin enlace</span>'}</article>`
-        ).join('') || '<p>La vista no contiene fuentes JIRA.</p>'}</div>
-      </section>`;
-    } else if (activeTab === 'newsletter') {
-      const newsletter = state.newsletterSettings || await loadNewsletterSettings();
-      if (epoch !== state.navigationEpoch || state.route !== 'settings') return;
-      const reports = newsletter.reports || [];
-      let selectedReport = reports.find(report => report.reportId === state.newsletterReportId);
-      if (!selectedReport) {
-        selectedReport = reports.find(report => report.baseScopeKey === state.scopeKey && report.contactCenter === (state.contactCenterCountry ? state.contactCenter : '')) || null;
-      }
-      state.newsletterReportId = selectedReport ? selectedReport.reportId : '';
-      const recipients = (newsletter.recipients || []).filter(
-        recipient => recipient.scopeKey === (selectedReport && selectedReport.scopeKey)
-      );
-      const activeRecipients = recipients.filter(recipient => recipient.active).length;
-      body = `<section class="page-stack">
-        <section class="panel-card page-stack">
-          <h3>Destinatarios</h3>
-          <div class="${newsletter.sender.ready ? 'newsletter-sender-ready' : 'newsletter-sender-blocked'}">
-            <strong>${newsletter.sender.ready ? 'Buzón corporativo preparado' : 'Buzón corporativo pendiente'}</strong>
-            <span>${UI.escape(newsletter.sender.effective || newsletter.sender.requested)} · ${UI.escape(newsletter.sender.mode)}</span>
-            ${newsletter.sender.ready ? '' : `<small>${UI.escape(newsletter.sender.executor || 'El propietario de la WebApp')} debe tener aceptado este remitente en «Enviar correo como». Hasta entonces el envío permanece bloqueado.</small><button id="revalidateNewsletterSenderSettings" class="ghost-button" type="button">Revalidar buzón</button>`}
-          </div>
-          <label class="field"><span>Informe cargado</span><select id="recipientReport"><option value="" ${selectedReport ? '' : 'selected'} disabled>Selecciona un informe</option>${reports.map(report =>
-            `<option value="${UI.escape(report.reportId)}" ${report.reportId === state.newsletterReportId ? 'selected' : ''}>${UI.escape(report.label)} · ${UI.escape(UI.formatDate(report.createdAt))}</option>`
-          ).join('')}</select></label>
-          <div class="newsletter-recipient-summary"><strong>${UI.formatNumber(activeRecipients)} activos</strong><span>${UI.formatNumber(recipients.length)} persistidos para este ámbito</span></div>
-          <form id="recipientForm" class="newsletter-recipient-form">
-            <label class="field"><span>Correo BBVA</span><input id="recipientEmail" type="email" autocomplete="email" placeholder="nombre@bbva.com" required></label>
-            <button class="action-button" type="submit" ${selectedReport ? '' : 'disabled'}>Añadir destinatario</button>
-          </form>
-          <div class="newsletter-recipient-list">${recipients.map(recipient =>
-            `<article class="newsletter-recipient-row ${recipient.active ? '' : 'newsletter-recipient-inactive'}"><div><strong>${UI.escape(recipient.email)}</strong><p>${recipient.active ? 'Activo' : 'Inactivo'}</p></div>
-            <button class="ghost-button recipient-toggle" data-email="${UI.escape(recipient.email)}" data-report="${UI.escape(state.newsletterReportId)}" data-active="${recipient.active ? '1' : '0'}" type="button">${recipient.active ? 'Desactivar' : 'Activar'}</button></article>`
-          ).join('') || '<p class="minor-copy">Todavía no hay destinatarios. Añade el primero para habilitar el envío final.</p>'}</div>
-        </section>
-        <section class="panel-card page-stack"><h3>Histórico de envíos</h3>
-          ${(newsletter.audit || []).map(item => `<details class="insight-detail-block">
-            <summary>${UI.escape(UI.formatDate(item.createdAt))} · ${UI.escape(item.mode)} · ${UI.escape(item.status)} · ${UI.formatNumber(item.recipientCount)} destinatarios</summary>
-            <p><strong>${UI.escape(item.subject)}</strong></p><pre class="audit-body">${UI.escape(item.bodyText)}</pre>
-            ${item.slidesUrl ? `<a href="${UI.escape(item.slidesUrl)}" target="_blank" rel="noopener">Abrir presentación ↗</a>` : ''}
-          </details>`).join('') || '<p>Sin envíos registrados.</p>'}
-        </section>
-      </section>`;
-    } else if (activeTab === 'analytics') {
-      if (!state.analyticsReport) {
-        state.analyticsReport = await RPC.call('getAnalyticsReport', {
-          userEmail: state.analyticsUserEmail, days: state.analyticsDays, captureMode: 'preview'
-        });
-      }
-      if (epoch !== state.navigationEpoch || state.route !== 'settings') return;
-      const report = state.analyticsReport;
-      const analyticsWarning = report.quality.rowsTruncated ||
-        report.quality.sourceAtRetentionLimit ||
-        report.quality.invalidTimestampRows > 0 ||
-        report.quality.futureTimestampRowsExcluded > 0 ||
-        report.quality.unversionedEvents > 0;
-      body = `<section class="page-stack">
-        <section class="panel-card settings-form-grid">
-          <label class="field"><span>Usuario</span><select id="analyticsUser"><option value="">Todos</option>${(report.users || []).map(email =>
-            `<option value="${UI.escape(email)}" ${email === state.analyticsUserEmail ? 'selected' : ''}>${UI.escape(email)}</option>`
-          ).join('')}</select></label>
-          <label class="field"><span>Periodo</span><select id="analyticsDays">${[7, 30, 90, 180, 365].map(days =>
-            `<option value="${days}" ${days === state.analyticsDays ? 'selected' : ''}>${days} días</option>`
-          ).join('')}</select></label>
-          <button id="downloadAnalytics" class="secondary-button" type="button">Actualizar y descargar JSON para Codex</button>
-        </section>
-        <section class="analytics-freshness admin-telemetry-only ${analyticsWarning ? 'analytics-freshness-warning' : ''}">
-          <strong>Datos consultados ${UI.escape(UI.formatDate(report.export.generatedAt))}</strong>
-          <span>Último evento: ${report.export.dataAsOf ? UI.escape(UI.formatDate(report.export.dataAsOf)) : 'sin eventos'} · ${UI.formatNumber(report.export.includedRows)} de ${UI.formatNumber(report.export.matchingRows)} filas incluidas en el detalle.</span>
-          ${report.quality.rowsTruncated ? '<small>El resumen es completo para el periodo, pero el detalle está truncado. Codex debe usar summary para totales.</small>' : ''}
-          ${report.quality.sourceAtRetentionLimit ? '<small>La fuente alcanzó su límite de retención: los totales anteriores conservados podrían no cubrir todo el periodo solicitado.</small>' : ''}
-          ${report.quality.invalidTimestampRows || report.quality.futureTimestampRowsExcluded ? `<small>Se excluyeron ${UI.formatNumber(report.quality.invalidTimestampRows)} fechas inválidas y ${UI.formatNumber(report.quality.futureTimestampRowsExcluded)} fechas futuras.</small>` : ''}
-          ${report.quality.unversionedEvents ? `<small>${UI.formatNumber(report.quality.unversionedEvents)} eventos históricos no declaran versión. No deben atribuirse automáticamente al código actual.</small>` : ''}
-        </section>
-        <div class="overview-kpi-grid">${[
-          { label: 'Eventos', value: UI.formatNumber(report.summary.events), hint: `${report.filters.days} días` },
-          { label: 'Usuarios', value: UI.formatNumber(report.summary.users), hint: 'usuarios únicos' },
-          { label: 'Sesiones', value: UI.formatNumber(report.summary.sessions), hint: 'sesiones únicas' },
-          { label: 'Errores', value: UI.formatNumber(report.summary.errors), hint: 'errores registrados' },
-          { label: 'WoW', value: `${report.summary.weekOverWeekPct > 0 ? '+' : ''}${report.summary.weekOverWeekPct}%`, hint: `${UI.formatNumber(report.summary.currentWeekEvents)} vs ${UI.formatNumber(report.summary.previousWeekEvents)} eventos` },
-          { label: 'Latencia media', value: `${UI.formatNumber(report.summary.averageDurationMs)} ms`, hint: 'RPC y carga' },
-          { label: 'Latencia p95', value: `${UI.formatNumber(report.summary.p95DurationMs)} ms`, hint: 'percentil 95' }
-        ].map(UI.kpi).join('')}</div>
-        <section class="panel-card"><h3>Secciones más utilizadas</h3><div class="simple-table">${(report.panels || []).map(item =>
-          `<div class="simple-table-row"><span data-label="Sección">${UI.escape(item.label)}</span><strong data-label="Eventos">${UI.formatNumber(item.count)}</strong></div>`
-        ).join('')}</div></section>
-        <section class="panel-card"><h3>Actividad reciente</h3><div class="simple-table">${(report.rows || []).slice(0, 100).map(item =>
-          `<div class="simple-table-row"><span data-label="Fecha">${UI.escape(UI.formatDate(item.eventAt))}</span><span data-label="Usuario">${UI.escape(item.userEmail)}</span><span data-label="Evento">${UI.escape(item.eventName)}</span><span data-label="Duración">${UI.formatNumber(item.durationMs)} ms</span></div>`
-        ).join('')}</div></section>
-      </section>`;
-    } else {
+      } else {
       const chartLabels = {
         timeseries: 'Evolución (últimos 90 días)',
         age_buckets: 'Distribución antigüedad (abiertas)',
@@ -1368,7 +1573,7 @@ const App = (() => {
         resolution_hist: 'Días abiertas por prioridad'
       };
       const selected = consoleData.summaryCharts.selected || [];
-      body = `<section class="panel-card page-stack">
+      body = `<section class="panel page-stack">
         <h3>Tres gráficos del Resumen</h3>
         <p class="minor-copy">La selección es global y solo cambia la presentación de vistas ya materializadas.</p>
         ${Object.entries(chartLabels).map(([id, label]) =>
@@ -1377,29 +1582,143 @@ const App = (() => {
         <div class="soft-toggle-row"><button id="saveSummaryCharts" class="action-button" type="button">Guardar</button>
         <button id="resetSummaryCharts" class="secondary-button" type="button">Restaurar gráficos por defecto</button></div>
       </section>`;
-    }
-    view().innerHTML = `<section class="page-stack">
-      <section class="panel insights-nav"><div class="soft-toggle-row">${tabs.map(tab =>
-        `<button class="soft-toggle-button settings-tab ${tab[0] === 'ingest' ? 'desktop-only' : ''} ${tab[0] === activeTab ? 'soft-toggle-button-active' : ''}" data-settings-tab="${tab[0]}" type="button">${tab[1]}</button>`
-      ).join('')}</div></section>${body}</section>`;
+      }
+      body = `<section id="admin-panel-business" class="admin-tab-panel panel" role="tabpanel" aria-labelledby="admin-tab-business"><div class="panel-header"><div><p class="eyebrow">Administración</p><h3>Configuración de negocio</h3></div><button id="admin-business-reload" class="button" type="button">Descartar y recargar</button></div><div class="panel-body"><label class="select-field">Catálogo <select class="select-control" id="admin-business-section"><option value="storage" ${state.businessCatalog==='storage'?'selected':''}>Almacenamiento y Archivos</option><option value="summary" ${state.businessCatalog==='summary'?'selected':''}>Gráficos de Resumen</option>${!window.RadarResponsive.isCompact()?`<option value="ingest" ${state.businessCatalog==='ingest'?'selected':''}>Ingesta</option>`:''}</select></label></div><div id="admin-business-results" class="panel-body">${body}</div></section>`;
+    } else if (activeTab === 'subscribers') {
+      const newsletter = state.newsletterSettings || await loadNewsletterSettings();
+      if (epoch !== state.navigationEpoch || state.route !== 'settings') return;
+      const scopeOptions = (newsletter.scopeCatalog || newsletter.reports || []).map(scope => `<option value="${UI.escape(scope.scopeKey)}">${UI.escape(scope.label)}${scope.reportAvailable === false ? ' · Sin informe activo' : ''}</option>`).join('');
+      body = `<section id="admin-panel-subscribers" class="admin-tab-panel panel" role="tabpanel" aria-labelledby="admin-tab-subscribers">
+        <div class="panel newsletter-delivery"><p class="eyebrow">Identidad y entrega</p><h3 id="newsletter-sender">${UI.escape(newsletter.sender.effective || newsletter.sender.requested)}</h3>
+          <div class="delivery-checks"><article class="delivery-check"><strong>Remitente</strong><span>${newsletter.sender.ready?'Verificado':'Pendiente de verificación'}</span></article><article class="delivery-check"><strong>Canal de entrega</strong><span>${UI.escape(newsletter.sender.mode)}</span></article><article class="delivery-check"><strong>Informes disponibles</strong><span>${UI.formatNumber((newsletter.reports || []).length)}</span></article></div>
+          ${newsletter.sender.ready?'':`<p class="small muted" role="status">${UI.escape(newsletter.sender.executor || 'El propietario de la WebApp')} debe verificar el buzón en «Enviar correo como».</p><button id="revalidateNewsletterSenderSettings" class="button" type="button">Revalidar buzón</button>`}
+          <form id="newsletter-test-form"><h3>Prueba de comunicaciones</h3><div class="subscription-fields"><label>Informe<select id="newsletter-test-report" required></select></label></div><p class="small muted">La prueba se envía al administrador conectado. La entrega final permanece en Informes.</p><button type="submit" class="button">Enviar prueba</button></form><div id="newsletter-test-result" class="message" role="status" aria-live="polite" hidden></div>
+        </div>
+        <div class="panel-header"><div><p class="eyebrow">Gestión de suscriptores</p><h3>Suscripciones del equipo</h3><p class="muted" id="admin-subscriber-results" aria-live="polite"></p></div><button id="admin-add-subscriber" class="button primary" type="button">Alta manual</button></div>
+        <div id="admin-subscription-editor" class="panel subscription-editor" hidden><form id="recipientForm"><h3 id="admin-subscriber-title">Alta manual</h3><div class="subscription-fields"><label class="select-field">Correo corporativo<input id="admin-subscriber-email" class="select-control" type="email" required placeholder="nombre@bbva.com" autocomplete="off"></label><label class="select-field">Ámbito de la suscripción<select id="admin-subscriber-report" class="select-control" required></select></label><label class="admin-active-control"><span><strong>Newsletter activa</strong><small>Recibe el informe correspondiente al ámbito seleccionado.</small></span><input id="admin-newsletter-enabled" type="checkbox"><i aria-hidden="true"></i></label><div id="admin-subscriber-error" class="message error hidden" role="alert"></div></div><div class="actions"><button id="admin-subscriber-save" class="button primary" type="submit">Crear suscripción</button><button id="admin-subscriber-cancel" class="button" type="button">Cancelar</button></div></form></div>
+        <div class="selection-toolbar record-toolbar"><div id="subscriber-filters" class="radar-filters"><form class="record-filters" hidden><label>Usuario<input name="query" type="search" placeholder="Buscar por correo…" autocomplete="off"></label><div class="filter-field"><label for="subscriber-filter-status">Newsletter</label><select id="subscriber-filter-status" name="status"><option value="">Todas</option><option value="ACTIVE">Activa</option><option value="PAUSED">Desactivada</option></select></div><div class="filter-field"><label for="subscriber-filter-scope">Ámbito</label><select id="subscriber-filter-scope" name="scope"><option value="">Todos</option>${scopeOptions}</select></div></form></div><button id="admin-subscriber-export" class="button" type="button" disabled>Exportar selección</button></div><div id="admin-subscribers"></div><div id="admin-subscriber-pagination" class="pagination"></div>
+      </section>`;
+    } else if (activeTab === 'usage') {
+      body = `<div id="admin-panel-usage" class="admin-tab-panel" data-admin-panel="usage" role="tabpanel" aria-labelledby="admin-tab-usage">
+            <section class="panel"><div class="panel-header"><div><p class="eyebrow">Uso de Bug Resolution Radar</p><h3>Adopción</h3></div></div>
+              <div id="admin-adoption-filters" class="radar-filters record-toolbar"><form class="record-filters" hidden>
+                <label>Usuario <input name="query" type="search" autocomplete="off"></label>
+              </form></div>
+              <div class="adoption-chart" id="admin-adoption-chart"></div><div class="metrics adoption-cohorts" id="admin-adoption-metrics"></div>
+              <p class="adoption-users-label" id="admin-adoption-summary"></p><div class="panel-body" id="admin-adoption-rows"></div><div id="admin-adoption-pagination" class="pagination"></div>
+            </section>
+          </div>`;
+    } else if (activeTab === 'usage-analysis') {
+      body = `<div id="admin-panel-usage-analysis" class="admin-tab-panel" data-admin-panel="usage-analysis" role="tabpanel" aria-labelledby="admin-tab-usage-analysis">
+            <div id="admin-usage-kpis" class="kpi-grid"></div>
+            <section class="usage-wow-grid">
+              <article class="panel usage-wow-card"><span>Semana contra semana</span><strong id="usage-wow-users">—</strong><small id="usage-wow-users-copy">Usuarios activos</small></article>
+              <article class="panel usage-wow-card"><span>Sesiones frente a la semana anterior</span><strong id="usage-wow-sessions">—</strong><small id="usage-wow-sessions-copy">Comparativa semanal</small></article>
+              <article class="panel usage-wow-card accent"><span>Sección favorita</span><strong id="usage-favorite-view">—</strong><small id="usage-favorite-view-copy">Sin actividad registrada</small></article>
+            </section>
+            <section class="section panel"><div class="panel-header"><div><h3>Pulso de adopción</h3><span>Usuarios y sesiones de los últimos 14 días</span></div><span id="usage-coverage" class="panel-meta">—</span></div><div id="admin-usage-trend" class="usage-trend"></div></section>
+            <section class="usage-insight-grid">
+              <article class="panel"><div class="panel-header"><div><h3>Qué visitan</h3><span>Vistas acumuladas del año</span></div></div><div id="admin-usage-views" class="usage-ranking"></div></article>
+              <article class="panel"><div class="panel-header"><div><h3>Cómo la usan</h3><span>Filtros y acciones más frecuentes</span></div></div><div id="admin-usage-actions" class="usage-ranking"></div></article>
+              <article class="panel"><div class="panel-header"><div><h3>Dispositivos</h3><span>Distribución de eventos</span></div></div><div id="admin-usage-devices" class="usage-ranking"></div></article>
+            </section>
+            <section class="section usage-people-grid">
+              <article class="panel"><div class="panel-header"><div><h3>Usuarios más activos</h3><span>Días, sesiones y vistas del año</span></div></div><div id="admin-most-active" class="admin-table-wrap"></div></article>
+              <article class="panel"><div class="panel-header"><div><h3>Usuarios con menor adopción</h3><span>Cuentas que pueden necesitar acompañamiento</span></div></div><div id="admin-least-active" class="admin-table-wrap"></div></article>
+            </section>
 
-    document.querySelectorAll('.settings-tab').forEach(button => {
-      button.addEventListener('click', async () => {
-        state.navigationEpoch += 1;
-        state.settingsTab = button.dataset.settingsTab;
-        showRouteLoading('Cargando configuración…');
-        trackEvent('settings_tab_selected', { tab: state.settingsTab });
-        await renderSettings();
-      });
-    });
-    if (activeTab === 'ingest') {
-      await renderImport();
-      return;
+          </div>`;
+    } else if (activeTab === 'logs') {
+      const isHistory = state.logRecord === 'history';
+      body = `<section id="admin-panel-logs" data-admin-panel="logs" class="admin-tab-panel panel" role="tabpanel" aria-labelledby="admin-tab-logs">
+        <div class="panel-header"><div><h3>Logs</h3></div></div>
+        <div class="panel-body"><label class="select-field">Registro <select class="select-control" id="admin-log-section"><option value="history" ${isHistory?'selected':''}>Histórico de envíos</option><option value="telemetry" ${isHistory?'':'selected'}>Telemetría</option></select></label></div>
+        ${isHistory ? `<div class="radar-filters record-toolbar" id="admin-log-filters"><form class="record-filters" hidden>
+          <label>Buscar <input type="search" name="query"></label>
+          <label>Desde <input type="date" name="start"></label><label>Hasta <input type="date" name="end"></label>
+        </form><button id="admin-log-export" class="button" type="button" disabled>Exportar selección</button></div>
+        <div id="admin-log-metrics" class="metrics"></div><div id="admin-log-pagination" class="pagination"></div>` : ''}
+      </section>`;
+      if (isHistory) {
+        if (!state.newsletterSettings) await loadNewsletterSettings();
+        if (epoch !== state.navigationEpoch || state.route !== 'settings') return;
+        body += `<section class="panel" data-admin-log="history" role="region" aria-label="Histórico de envíos"><div class="panel-header"><div><h3>Histórico de envíos</h3><span>Auditoría de comunicaciones y pruebas</span></div><span class="panel-meta">Últimos 100</span></div><div id="admin-log-history" class="delivery-history"></div></section>`;
+      } else {
+        const report = state.analyticsReport || await RPC.call('getAnalyticsReport', {
+          userEmail: state.analyticsUserEmail, days: state.analyticsDays, captureMode: 'preview'
+        });
+        if (epoch !== state.navigationEpoch || state.route !== 'settings') return;
+        state.analyticsReport = report;
+        const analyticsWarning = report.quality.rowsTruncated ||
+          report.quality.sourceAtRetentionLimit ||
+          report.quality.invalidTimestampRows > 0 ||
+          report.quality.futureTimestampRowsExcluded > 0 ||
+          report.quality.unversionedEvents > 0;
+        body += `<section class="page-stack" data-admin-log="telemetry" role="region" aria-label="Telemetría">
+          <section class="panel page-stack"><div class="panel-header"><div><h3>Diagnóstico de rendimiento</h3><span>Tiempos y errores observados en la WebApp durante el periodo seleccionado.</span></div></div>
+          <section class="settings-form-grid">
+            <label class="field"><span>Usuario</span><select id="analyticsUser"><option value="">Todos</option>${Array.from(new Set([...(report.users || []), state.analyticsUserEmail].filter(Boolean))).map(email =>
+              `<option value="${UI.escape(email)}" ${email === state.analyticsUserEmail ? 'selected' : ''}>${UI.escape(email)}</option>`
+            ).join('')}</select></label>
+            <label class="field"><span>Periodo</span><select id="analyticsDays">${[7, 30, 90, 180, 365].map(days =>
+              `<option value="${days}" ${days === state.analyticsDays ? 'selected' : ''}>${days} días</option>`
+            ).join('')}</select></label>
+            <button id="downloadAnalytics" class="secondary-button" type="button">Actualizar y descargar JSON de telemetría</button>
+          </section>
+          <div class="overview-kpi-grid">${[
+            {label:'Eventos',value:UI.formatNumber(report.summary.events),hint:'Eventos registrados'},
+            {label:'Errores',value:UI.formatNumber(report.summary.errors),hint:'Fallos de cliente y RPC'},
+            {label:'Duración media',value:UI.formatNumber(report.summary.averageDurationMs)+' ms',hint:'Solo mediciones con duración'},
+            {label:'Percentil 95',value:UI.formatNumber(report.summary.p95DurationMs)+' ms',hint:'Cola lenta observada'}
+          ].map(UI.kpi).join('')}</div></section>
+          <section class="analytics-freshness admin-telemetry-only ${analyticsWarning ? 'analytics-freshness-warning' : ''}">
+            <strong>Datos consultados ${UI.escape(UI.formatDate(report.export.generatedAt))}</strong>
+            <span>Último evento: ${report.export.dataAsOf ? UI.escape(UI.formatDate(report.export.dataAsOf)) : 'sin eventos'} · ${UI.formatNumber(report.export.includedRows)} de ${UI.formatNumber(report.export.matchingRows)} filas incluidas en el detalle.</span>
+            ${report.quality.rowsTruncated ? '<small>El resumen es completo para el periodo, pero el detalle está truncado. Usa summary para los totales.</small>' : ''}
+            ${report.quality.sourceAtRetentionLimit ? '<small>La fuente alcanzó su límite de retención: los totales anteriores conservados podrían no cubrir todo el periodo solicitado.</small>' : ''}
+            ${report.quality.invalidTimestampRows || report.quality.futureTimestampRowsExcluded ? `<small>Se excluyeron ${UI.formatNumber(report.quality.invalidTimestampRows)} fechas inválidas y ${UI.formatNumber(report.quality.futureTimestampRowsExcluded)} fechas futuras.</small>` : ''}
+            ${report.quality.unversionedEvents ? `<small>${UI.formatNumber(report.quality.unversionedEvents)} eventos históricos no declaran versión. No deben atribuirse automáticamente al código actual.</small>` : ''}
+          </section>
+          <section class="panel-card page-stack"><h3>Privacidad y consumo</h3><p class="inline-caption">La descarga contiene datos de uso de la WebApp, incluidos identificadores de usuarios y sesiones. Utilízala únicamente para diagnóstico autorizado. Los tiempos de RPC son observados desde el cliente, no tiempos de CPU del servidor.</p></section>
+        </section>`;
+      }
     }
+    view().innerHTML = `<section class="admin-content page-stack"><div class="admin-tabs" role="tablist" aria-label="Secciones de Administración" aria-orientation="horizontal">${tabs.map(tab=>`<button id="admin-tab-${tab[0]}" class="admin-tab settings-tab ${tab[0]===activeTab?'active':''}" data-settings-tab="${tab[0]}" role="tab" aria-selected="${tab[0]===activeTab}" type="button">${tab[1]}</button>`).join('')}</div>${body}</section>`;
+    bindAdminTabs();
+    if (activeTab === 'usage') bindAdoption(state.usageAnalytics);
+    if (activeTab === 'usage-analysis') renderAdminUsage(state.usageAnalytics);
+    if (activeTab === 'subscribers') bindSubscriptions(state.newsletterSettings);
+    if (activeTab === 'logs') {
+      if (state.logRecord === 'history') bindAdminHistory(state.newsletterSettings);
+      $('admin-log-section').onchange = async event => {
+        state.logRecord = event.target.value;
+        const logEpoch = ++state.navigationEpoch;
+        logPage = 0;
+        if (state.logRecord === 'history') state.newsletterSettings = null;
+        else state.analyticsReport = null;
+        showRouteLoading('Cargando registro…');
+        const reload = async () => {
+          try { await renderSettings(); }
+          catch (error) {
+            if (logEpoch === state.navigationEpoch && state.route === 'settings') renderDataUnavailable(error.message, reload);
+          }
+        };
+        await reload();
+      };
+    }
+    if ($('admin-business-section')) $('admin-business-section').onchange = async event => {
+      state.businessCatalog = event.target.value;
+      state.navigationEpoch += 1;
+      await renderSettings();
+    };
+    if ($('admin-business-reload')) $('admin-business-reload').onclick = async () => {
+      state.adminConsole=null; await renderSettings();
+    };
+    if (activeTab === 'business' && state.businessCatalog === 'ingest') { await renderImport(); return; }
     labelResponsiveTables(view());
     if ($('revalidateNewsletterSenderSettings')) {
       $('revalidateNewsletterSenderSettings').addEventListener('click', () =>
-        revalidateCorporateSender(() => renderSettings('newsletter'))
+        revalidateCorporateSender(() => renderSettings())
       );
     }
     if ($('folderForm')) $('folderForm').addEventListener('submit', async event => {
@@ -1411,63 +1730,35 @@ const App = (() => {
       UI.message('Carpeta guardada.', 'success');
       await renderSettings();
     });
-    if ($('recipientReport')) $('recipientReport').addEventListener('change', async event => {
-      state.newsletterReportId = event.target.value;
-      await renderSettings();
-    });
-    if ($('recipientForm')) $('recipientForm').addEventListener('submit', async event => {
-      event.preventDefault();
-      const button = event.currentTarget.querySelector('button[type="submit"]');
-      if (button) button.disabled = true;
-      try {
-        const recipient = await RPC.call('saveNewsletterRecipient', {
-          reportId: state.newsletterReportId,
-          email: $('recipientEmail').value,
-          active: true
-        });
-        applyNewsletterRecipient(recipient);
-        UI.message('Destinatario añadido y activado.', 'success');
-        await renderSettings();
-      } catch (error) {
-        UI.message(error.message, 'error');
-        if (button) button.disabled = false;
-      }
-    });
-    document.querySelectorAll('.recipient-toggle').forEach(button => {
-      button.addEventListener('click', async () => {
-        button.disabled = true;
-        const recipient = await RPC.call('saveNewsletterRecipient', {
-          reportId: button.dataset.report,
-          email: button.dataset.email,
-          active: button.dataset.active !== '1'
-        });
-        applyNewsletterRecipient(recipient);
-        await renderSettings();
-      });
-    });
     const reloadAnalytics = async () => {
-      state.navigationEpoch += 1;
+      const analyticsEpoch = ++state.navigationEpoch;
       state.analyticsUserEmail = $('analyticsUser').value;
       state.analyticsDays = Number($('analyticsDays').value || 30);
       state.analyticsReport = null;
-      showRouteLoading('Actualizando analítica…');
-      await renderSettings();
+      showRouteLoading('Actualizando telemetría…');
+      const reload = async () => {
+        try { await renderSettings(); }
+        catch (error) {
+          if (analyticsEpoch === state.navigationEpoch && state.route === 'settings') renderDataUnavailable(error.message, reload);
+        }
+      };
+      await reload();
     };
     if ($('analyticsUser')) $('analyticsUser').addEventListener('change', reloadAnalytics);
     if ($('analyticsDays')) $('analyticsDays').addEventListener('change', reloadAnalytics);
     if ($('downloadAnalytics')) $('downloadAnalytics').addEventListener('click', async event => {
       const button = event.currentTarget;
+      const userEmail = state.analyticsUserEmail, days = state.analyticsDays;
       button.disabled = true;
       try {
         setBusy(true);
-        trackEvent('analytics_export_requested', { days: state.analyticsDays });
+        trackEvent('analytics_export_requested', { days });
         await deadline(flushAnalytics(), 30000, 'No se pudo consolidar la telemetría pendiente.');
         const freshReport = await deadline(RPC.call('getAnalyticsReport', {
-          userEmail: state.analyticsUserEmail,
-          days: state.analyticsDays,
+          userEmail, days,
           captureMode: 'export'
         }), 30000, 'No se pudo obtener una captura actualizada de la telemetría.');
-        state.analyticsReport = freshReport;
+        if (epoch === state.navigationEpoch && state.route === 'settings' && state.settingsTab === 'logs' && state.logRecord === 'telemetry') state.analyticsReport = freshReport;
         const blob = new Blob([JSON.stringify(freshReport, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement('a');
@@ -1479,11 +1770,11 @@ const App = (() => {
         URL.revokeObjectURL(url);
         UI.message('Telemetría consolidada y descargada con sello de frescura.', 'success');
         trackEvent('analytics_export_downloaded', {
-          days: state.analyticsDays,
+          days,
           matchingRows: freshReport.export.matchingRows,
           rowsTruncated: freshReport.quality.rowsTruncated
         });
-        await renderSettings();
+        if (epoch === state.navigationEpoch && state.route === 'settings' && state.settingsTab === 'logs' && state.logRecord === 'telemetry') await renderSettings();
       } catch (error) {
         UI.message(error.message, 'error');
       } finally {
@@ -1493,7 +1784,7 @@ const App = (() => {
     });
     const saveCharts = async chartIds => {
       const saved = await RPC.call('saveSummaryChartIds', chartIds);
-      state.adminConsole.summaryCharts = saved;
+      state.adminConsole.summaryCharts = {selected:saved.chartIds,defaults:saved.defaults};
       state.memory.clear();
       UI.message('Gráficos de Resumen actualizados.', 'success');
       await renderSettings();
@@ -1501,10 +1792,10 @@ const App = (() => {
     if ($('saveSummaryCharts')) $('saveSummaryCharts').addEventListener('click', async () => {
       const selected = Array.from(document.querySelectorAll('.summary-chart-choice:checked'))
         .map(input => input.value);
-      await saveCharts(selected);
+      try { await saveCharts(selected); } catch (error) { UI.message(error.message, 'error'); }
     });
     if ($('resetSummaryCharts')) $('resetSummaryCharts').addEventListener('click', async () => {
-      await saveCharts(consoleData.summaryCharts.defaults);
+      try { await saveCharts(consoleData.summaryCharts.defaults); } catch (error) { UI.message(error.message, 'error'); }
     });
   }
 
@@ -1601,6 +1892,7 @@ const App = (() => {
   }
 
   async function openPanel(panel) {
+    if (window.RadarResponsive.isCompact() && ['issues','kanban','notes'].includes(panel)) panel = 'overview';
     const epoch = ++state.navigationEpoch;
     state.route = 'dashboard';
     if (state.panel !== panel) state.dashboard = null;
@@ -1634,7 +1926,10 @@ const App = (() => {
     document.body.className = 'auth-pending';
     state.dashboard = null;
     $('accessGateRetry').classList.add('hidden');
-    $('accessGateMessage').textContent = 'Verificando identidad y snapshot…';
+    $('accessGate').classList.remove('failed');
+    $('accessGateTitle').textContent = 'Preparando Bug Resolution Radar…';
+    $('accessGateMessage').textContent = '';
+    $('accessGateMessage').classList.add('hidden');
     try {
       let bootstrap;
       try {
@@ -1657,13 +1952,11 @@ const App = (() => {
       state.contactCenterCountry = '';
       const initial = bootstrap.initialState || {};
       state.newsletterSettings = null;
-      state.newsletterReportId = '';
+
       state.lastPeriodReport = null;
       const local = readLocalPreferences();
-      const validScopeKeys = new Set((bootstrap.scopes || []).map(scope => scope.scopeKey));
-      state.scopeKey = isAdmin() && validScopeKeys.has(local.scopeKey)
-        ? local.scopeKey
-        : initial.scopeKey || (bootstrap.scopes[0] && bootstrap.scopes[0].scopeKey) || '';
+      const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+      state.scopeKey = initialScopeKey(bootstrap, isShared(), languages, Intl.DateTimeFormat().resolvedOptions().timeZone);
       state.route = 'dashboard';
       state.panel = 'overview';
       state.page = 1;
@@ -1746,19 +2039,22 @@ const App = (() => {
     } else if (state.route === 'settings') {
       state.adminConsole = null;
       state.newsletterSettings = null;
-      state.newsletterReportId = '';
+
       await renderSettings();
     }
     schedulePreferenceSave();
   }
 
   function bindShell() {
-    window.RadarResponsive.bindNavigation(document.querySelector('.main-nav'));
     window.RadarResponsive.subscribe(() => {
-      if (!state.bootstrap || state.route !== 'settings' || state.settingsTab !== 'ingest' || !window.RadarResponsive.isCompact()) return;
-      state.settingsTab = 'health';
-      state.navigationEpoch += 1;
-      renderSettings().catch(error => UI.message(error.message, 'error'));
+      if (!state.bootstrap) return;
+      if (window.RadarResponsive.isCompact() && state.route === 'dashboard' && ['issues','kanban','notes'].includes(state.panel)) {
+        openPanel('overview').catch(error => UI.message(error.message, 'error'));
+      } else if (state.route === 'settings' && state.settingsTab === 'business') {
+        if (window.RadarResponsive.isCompact() && state.businessCatalog === 'ingest') state.businessCatalog = 'storage';
+        state.navigationEpoch += 1;
+        renderSettings().catch(error => UI.message(error.message, 'error'));
+      }
     });
     document.querySelectorAll('[data-panel]').forEach(button => {
       button.addEventListener('click', () => openPanel(button.dataset.panel));
@@ -1780,12 +2076,14 @@ const App = (() => {
         if (!isAdmin() || isShared()) return;
         state.navigationEpoch += 1;
         state.route = button.dataset.route;
-        if (state.route === 'settings') state.settingsTab = 'health';
+        if (state.route === 'settings') { state.settingsTab = 'health'; state.logRecord = 'history'; logPage = 0; state.adminConsole = null; state.usageAnalytics = null; state.newsletterSettings = null; state.analyticsReport = null; }
         syncNavigation();
         showRouteLoading('Abriendo sección de administración…');
         trackEvent('admin_navigation', { target: state.route });
-        if (state.route === 'reports') await renderReports();
-        else await renderSettings();
+        try {
+          if (state.route === 'reports') await renderReports();
+          else await renderSettings();
+        } catch (error) { UI.message(error.message, 'error'); view().innerHTML = UI.empty('No se pudo cargar la sección', error.message); }
       });
     });
     $('workspaceCountry').addEventListener('click', async event => {
@@ -1793,14 +2091,14 @@ const App = (() => {
       if (!button || button.disabled || isShared() || button.dataset.country === currentScope()?.country) return;
       const epoch = ++state.navigationEpoch;
       const scopes = countryScopes(button.dataset.country);
-      const preferred = scopes.find(scope => scope.scopeMode === currentScope()?.scopeMode);
-      state.scopeKey = (preferred || aggregateScope(scopes) || scopes[0] || {}).scopeKey || '';
+      state.scopeKey = (aggregateScope(scopes) || scopes[0] || {}).scopeKey || '';
       state.page = 1;
       await refreshScopeSelection(epoch);
     });
     $('biaLogo').src = window.RadarBrand.bia;
     document.querySelectorAll('.main-nav [data-panel], .main-nav [data-route]').forEach(button => {
-      button.querySelector('.icon').innerHTML = navigationIcon(button.dataset.panel || button.dataset.route);
+      const icon = button.querySelector('.icon');
+      if (icon) icon.innerHTML = navigationIcon(button.dataset.panel || button.dataset.route);
     });
     scopeFilters = window.RadarFilters.create($('scopeFilters'), {
       applied: filterValues, initial: initialFilterValues, all: initialFilterValues, commit: commitFilters,

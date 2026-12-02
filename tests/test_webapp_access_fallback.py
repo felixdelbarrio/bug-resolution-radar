@@ -162,8 +162,13 @@ def test_owner_scopes_are_explicit_and_do_not_include_unused_trigger_management(
 def test_bootstrap_never_relabels_another_scope_and_does_not_wait_for_telemetry():
     app = (APPS / "App.html").read_text()
     script = "async function boot() {" + _function_body(app, "boot") + "}\n"
-    for name in ["requestKey"]:
-        script += f"function {name}(request) {{" + _function_body(app, name) + "}\n"
+    for name, args in [
+        ("requestKey", "request"),
+        ("aggregateScope", "scopes"),
+        ("browserCountry", "scopes, languages, timeZone"),
+        ("initialScopeKey", "bootstrap, shared, languages, timeZone"),
+    ]:
+        script += f"function {name}({args}) {{" + _function_body(app, name) + "}\n"
     run_node(
         script
         + r"""
@@ -171,7 +176,7 @@ const assert = require('node:assert/strict');
 const bootstrap = {
   user: { role: 'admin' }, app: { name: 'Radar', contractVersion: '8', cacheEpoch: 'e', dataVersion: 'v' },
   initialState: { scopeKey: 'es::*', panel: 'overview' },
-  scopes: [{ scopeKey: 'es::*', dataVersion: 'es' }, { scopeKey: 'mx::*', dataVersion: 'mx' }],
+  scopes: [{ scopeKey: 'es::*', country: 'España', scopeMode: 'country', dataVersion: 'es' }, { scopeKey: 'mx::*', country: 'México', scopeMode: 'country', dataVersion: 'mx' }],
   dashboard: { country: 'España' }
 };
 const state = { memory: new Map(), dashboard: null };
@@ -184,8 +189,9 @@ const RPC = { call: async () => bootstrap };
 const deadline = promise => promise;
 const isShared = () => false;
 const isAdmin = () => true;
-let savedScope = 'mx::*', refreshed = 0, rendered = 0, unavailable = 0;
-const readLocalPreferences = () => ({ scopeKey: savedScope });
+let refreshed = 0, rendered = 0, unavailable = 0;
+const navigator = { languages: ['es-MX'] };
+const readLocalPreferences = () => ({ scopeKey: 'mx::*' });
 const requestFor = () => ({ scopeKey: state.scopeKey, view: state.panel, pageSize: state.pageSize, sortId: 'default' });
 const syncScope = () => {};
 const syncNavigation = () => {};
@@ -202,7 +208,7 @@ const watchdog = setTimeout(() => { console.error('boot blocked on telemetry'); 
   await boot();
   assert.equal(refreshed, 1); assert.equal(rendered, 0);
   assert.equal(state.memory.size, 0);
-  savedScope = 'es::*';
+  navigator.languages = ['es-ES'];
   await boot();
   assert.equal(refreshed, 1); assert.equal(rendered, 1);
   bootstrap.dashboard = null; bootstrap.dataError = { code: 'INTERNAL_ERROR' };
@@ -262,6 +268,9 @@ def test_unanswered_bootstrap_opens_empty_reader_shell_without_privilege_or_tele
     script = ""
     for name, args in [
         ("boot", ""),
+        ("aggregateScope", "scopes"),
+        ("browserCountry", "scopes, languages, timeZone"),
+        ("initialScopeKey", "bootstrap, shared, languages, timeZone"),
         ("unavailableBootstrap", "error"),
         ("deadline", "promise, milliseconds, message"),
         ("requestKey", "request"),
@@ -332,15 +341,24 @@ def test_independent_watchdog_exposes_pre_app_javascript_error_and_stops_spinner
 
     index = (APPS / "Index.html").read_text()
     watchdog = re.search(r"<script>(.*?)</script>", index, re.S).group(1)
+    design = (APPS / "DesignSystem.html").read_text()
+    assert re.search(r"\.loader\.failed \.loader-bar::after\s*\{[^}]*animation\s*:\s*none", design)
     run_node(
         r"""
 const assert = require('node:assert/strict');
 let timer, errors, reloads = 0;
-const message = {}, retry = {classList: {remove() {}}}, version = {};
+const element = (...initial) => {
+  const classes = new Set(initial);
+  return {textContent: '', classList: {
+    add: value => classes.add(value), remove: value => classes.delete(value),
+    contains: value => classes.has(value)
+  }};
+};
+const gate = element('loader'), title = element(), message = element('hidden'), retry = element('hidden');
+const nodes = {accessGate: gate, accessGateTitle: title, accessGateMessage: message, accessGateRetry: retry};
 const document = {
   body: { className: 'auth-pending', classList: { contains: value => document.body.className === value } },
-  getElementById: id => id === 'accessGateMessage' ? message : retry,
-  querySelector: () => version
+  getElementById: id => nodes[id]
 };
 const window = {
   __RADAR_APP__: {name: 'Radar', version: 'test'},
@@ -351,16 +369,33 @@ const window = {
 """
         + watchdog
         + r"""
-assert.equal(version.textContent, 'Radar · test');
+assert.equal(title.textContent, 'Preparando Radar…');
+assert.equal(gate.classList.contains('failed'), false);
+assert.equal(message.classList.contains('hidden'), true);
+assert.equal(retry.classList.contains('hidden'), true);
 errors({message: 'SyntaxError in App.html'});
 assert.equal(document.body.className, 'auth-denied');
+assert.equal(gate.classList.contains('failed'), true);
+assert.match(title.textContent, /No se pudo iniciar/);
+assert.equal(message.classList.contains('hidden'), false);
 assert.match(message.textContent, /SyntaxError/);
+assert.equal(retry.classList.contains('hidden'), false);
 retry.onclick(); assert.equal(reloads, 1);
-document.body.className = 'auth-pending'; timer();
+document.body.className = 'auth-pending';
+gate.classList.remove('failed'); message.classList.add('hidden'); retry.classList.add('hidden');
+timer();
 assert.equal(document.body.className, 'auth-denied');
+assert.equal(gate.classList.contains('failed'), true);
+assert.equal(message.classList.contains('hidden'), false);
+assert.equal(retry.classList.contains('hidden'), false);
 assert.match(message.textContent, /no terminó/);
-document.body.className = 'auth-ready'; errors({message: 'later'});
+document.body.className = 'auth-ready';
+gate.classList.remove('failed');
+const previousMessage = message.textContent;
+errors({message: 'later'}); timer();
 assert.equal(document.body.className, 'auth-ready');
+assert.equal(gate.classList.contains('failed'), false);
+assert.equal(message.textContent, previousMessage);
 """
     )
 
