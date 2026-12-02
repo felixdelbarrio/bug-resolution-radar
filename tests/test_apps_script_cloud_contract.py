@@ -504,7 +504,7 @@ def test_newsletter_recipient_ui_is_email_only() -> None:
 
     form = re.search(r'<form id="recipientForm">(.*?)</form>', app, re.S)
     assert form is not None
-    inputs = re.findall(r'<input\b[^>]*>', form.group(1))
+    inputs = re.findall(r"<input\b[^>]*>", form.group(1))
     assert len(inputs) == 2
     assert 'id="admin-subscriber-email"' in inputs[0]
     assert 'type="email"' in inputs[0]
