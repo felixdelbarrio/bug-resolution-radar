@@ -44,7 +44,5 @@ def test_desktop_business_catalogs_and_logs_reuse_existing_forms() -> None:
 
 
 def test_local_telemetry_export_has_neutral_filename() -> None:
-    source = (ROOT / "src" / "bug_resolution_radar" / "api" / "app.py").read_text(
-        encoding="utf-8"
-    )
+    source = (ROOT / "src" / "bug_resolution_radar" / "api" / "app.py").read_text(encoding="utf-8")
     assert 'filename = f"radar_telemetria_{datetime.now().strftime(' in source

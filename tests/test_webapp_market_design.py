@@ -322,7 +322,9 @@ def test_mobile_landscape_keeps_ingest_unavailable(browser, html):
         playwright.expect(page.locator('[data-settings-tab="health"]')).to_be_visible()
         assert page.locator('[data-settings-tab="ingest"]').count() == 0
         page.locator('[data-settings-tab="business"]').click()
-        playwright.expect(page.locator('#admin-business-section option[value="ingest"]')).to_have_count(0)
+        playwright.expect(
+            page.locator('#admin-business-section option[value="ingest"]')
+        ).to_have_count(0)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     finally:
         context.close()
@@ -477,6 +479,7 @@ def test_browser_geography_theme_button_and_month_bands(browser, html):
         page.locator('[data-settings-tab="usage"]').click()
         bars = page.locator("#admin-adoption-chart .activity-bars i")
         playwright.expect(bars).to_have_count(3)
+
         def colors():
             return bars.evaluate_all(
                 "nodes => nodes.map(node => getComputedStyle(node).backgroundColor)"
@@ -495,9 +498,7 @@ def test_browser_geography_theme_button_and_month_bands(browser, html):
 
 
 def test_subscription_catalog_preserves_unavailable_scope(browser, html):
-    catalog = [
-        {"scopeKey": "argentina::historico", "label": "Argentina", "reportAvailable": False}
-    ]
+    catalog = [{"scopeKey": "argentina::historico", "label": "Argentina", "reportAvailable": False}]
     recipients = [
         {
             "recipientUid": "historical::test@bbva.com",

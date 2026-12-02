@@ -1299,7 +1299,9 @@ assert.equal(initialScopeKey({scopes:[]},false,['es-ES'],'Europe/Madrid'),'');
 
 
 def test_newsletter_catalog_keeps_subscriptions_without_current_report() -> None:
-    script = _source("56_Newsletter.gs") + r"""
+    script = (
+        _source("56_Newsletter.gs")
+        + r"""
 const assert = require('node:assert/strict');
 const RADAR = {sheets:{newsletterRecipients:'recipients'}};
 function _text_(value) { return String(value || ''); }
@@ -1327,6 +1329,7 @@ assert.deepEqual(data.scopeCatalog.map(row=>[row.label,row.reportAvailable]),[
 ]);
 assert.ok(!data.scopeCatalog.some(row=>row.scopeKey==='es::*'));
 """
+    )
     result = subprocess.run(
         ["node", "-"], input=script, text=True, capture_output=True, check=False
     )
