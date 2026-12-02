@@ -799,13 +799,14 @@ def test_admin_console_covers_health_drive_newsletter_analytics_and_summary_char
         "getAdminConsole",
         "recordAnalyticsEvents",
         "getAnalyticsReport",
+        "getUsageAnalytics",
         "saveSummaryChartIds",
     ):
         assert f"function {rpc}" in administration
     assert "Picker" not in administration + app
     assert "folderReference" in app
     assert "recipientForm" in app
-    assert "Añadir destinatario" in app
+    assert "Alta manual" in app
     assert "weekOverWeekPct" in administration
     assert "body_text" in _source("00_Config.gs")
     assert "slides_url" in _source("00_Config.gs")
@@ -814,14 +815,17 @@ def test_admin_console_covers_health_drive_newsletter_analytics_and_summary_char
     assert "context.newsletter.draft.subject" in newsletter
     for label in (
         "Estado de la WebApp",
-        "Carpeta de Drive",
-        "Fuentes JIRA",
-        "Newsletter",
-        "Adopción y analítica",
+        "Almacenamiento y Archivos",
+        "Configuración de negocio",
+        "Suscripciones",
+        "Adopción",
+        "Analítica",
         "Gráficos de Resumen",
         "Actualizar y descargar JSON para Codex",
     ):
         assert label in app
+    assert "Fuentes JIRA" not in app
+    assert "_requireAdmin_();" in _function_body(administration, "getUsageAnalytics")
 
 
 def test_analytics_export_flushes_pending_events_and_is_self_describing() -> None:

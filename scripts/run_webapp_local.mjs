@@ -308,7 +308,8 @@ function localRuntimeMarkup() {
         contractVersion: "5.1.0",
         accessPolicy: "Dominio @bbva.com",
         lastImportAt: scope.activatedAt,
-        importedRecords: 13,
+        publishedScopes: 3,
+        publishedReports: 5,
         newsletterRecipientsSent: 2,
         analyticsUsers: 3,
         analyticsEvents: 48,
@@ -316,20 +317,14 @@ function localRuntimeMarkup() {
         dataVersion: scope.dataVersion,
         reportSlides: 9,
         generatedAt: scope.activatedAt,
-        versionUrl: "http://127.0.0.1/",
+        applicationUrl: "http://127.0.0.1/",
         slidesUrl: "https://docs.google.com/presentation/"
       },
       reportDriveFolder: bootstrap.administration.reportDriveFolder,
       summaryCharts: {
         selected: ["timeseries", "open_priority_pie", "resolution_hist"],
         defaults: ["timeseries", "open_priority_pie", "resolution_hist"]
-      },
-      jiraSources: [{
-        sourceId: "jira:espana:core",
-        alias: "Core",
-        poTeamLeader: "Responsable local",
-        dashboardUrl: "https://jira.example.com/dashboard/42"
-      }]
+      }
     }),
     saveReportDriveFolder: () => bootstrap.administration.reportDriveFolder,
     getNewsletterSettings: () => ({
@@ -345,7 +340,7 @@ function localRuntimeMarkup() {
         scopeKey: scope.scopeKey, baseScopeKey: scope.scopeKey, contactCenter: "",
         label: scope.scopeLabel,
         createdAt: scope.activatedAt
-      }, ...[argentina, argentinaSource].flatMap(selected => ["PYME", "BEI"].map(contactCenter => ({
+      }, ...[...bootstrap.scopes.filter(item => item.country === "Argentina")].flatMap(selected => ["PYME", "BEI"].map(contactCenter => ({
         reportId: `${selected.scopeKey}::${contactCenter}`,
         scopeKey: `${selected.scopeKey}::contact-center:${contactCenter}`,
         baseScopeKey: selected.scopeKey, contactCenter,
@@ -363,6 +358,15 @@ function localRuntimeMarkup() {
       email,
       active,
       updatedAt: new Date().toISOString()
+    }),
+    getUsageAnalytics: () => ({
+      generatedAt: "2026-07-28T12:01:00Z",
+      kpis: { usersToday: 1, usersMonth: 1, usersYear: 1, sessionsToday: 1, sessionsMonth: 1, sessionsYear: 1, eventsToday: 1, errorsMonth: 0 },
+      weekOverWeek: { users: 1, previousUsers: 0, sessions: 1, previousSessions: 0, usersChangePct: null, sessionsChangePct: null },
+      adoptionUsers: [{ email: "admin.local@bbva.com", firstSeenAt: "2026-07-28T11:00:00Z", lastSeenAt: "2026-07-28T11:00:00Z", recentSessions: 1, recentEvents: 1, sessions: 1, events: 1 }],
+      dailyTrend: [{ date: "2026-07-28", users: 1, sessions: 1, events: 1, errors: 0 }],
+      topViews: [{ key: "overview", count: 1 }], topActions: [], devices: [{ key: "DESKTOP", count: 1 }],
+      mostActive: [], leastActive: [], tracking: { coverageStart: "2026-07-28T11:00:00Z", rowsAnalyzed: 1 }
     }),
     getAnalyticsReport: ({ userEmail = "", days = 30, captureMode = "preview" } = {}) => ({
       schemaVersion: "2.2",
