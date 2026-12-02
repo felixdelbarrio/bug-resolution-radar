@@ -138,8 +138,11 @@ def test_webapp_reports_incomplete_html_deployments_without_null_errors() -> Non
 def test_navigation_preserves_applied_analysis_filters_and_resets_issue_presentation() -> None:
     app = _text("apps-script/App.html")
     domain = _text("apps-script/Domain.html").removeprefix("<script>\n").removesuffix("</script>\n")
+    responsive = _text("apps-script/Responsive.html")
     script = (
-        domain
+        "const media = {matches: false};\nconst window = {matchMedia: () => media};\n"
+        + responsive.removeprefix("<script>\n").removesuffix("</script>\n")
+        + domain
         + "\nfunction requestFor(panel = state.panel) {"
         + _function_body(app, "requestFor")
         + "}\nasync function openPanel(panel) {"
@@ -168,6 +171,15 @@ const refreshDashboard = async epoch => {
   const panels = ['insights', 'trends', 'issues', 'overview', 'insights', 'trends'];
   for (const panel of panels) await openPanel(panel);
   assert.deepEqual(requests.map(request => request.view), panels);
+  assert.equal(state.issuesView, 'Cards');
+  media.matches = true;
+  const compactPanels = ['issues', 'kanban', 'notes', 'insights', 'trends'];
+  for (const panel of compactPanels) await openPanel(panel);
+  assert.deepEqual(requests.slice(panels.length).map(request => request.view),
+    ['overview', 'overview', 'overview', 'insights', 'trends']);
+  media.matches = false;
+  await openPanel('issues');
+  assert.equal(requests.at(-1).view, 'issues');
   for (const request of requests) {
     assert.equal(request.insightsId, 'functionality');
     assert.equal(request.chartId, 'age_buckets');
@@ -176,7 +188,7 @@ const refreshDashboard = async epoch => {
     assert.equal(request.page, 1);
   }
   assert.equal(state.issuesView, 'Cards');
-  assert.equal(state.navigationEpoch, panels.length);
+  assert.equal(state.navigationEpoch, panels.length + compactPanels.length + 1);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
     )
@@ -184,7 +196,8 @@ const refreshDashboard = async epoch => {
         ["node", "-"], input=script, text=True, capture_output=True, check=False
     )
     assert result.returncode == 0, result.stderr
-    assert "if (state.route === 'settings') state.settingsTab = 'health';" in app
+    bind_shell = _function_body(app, "bindShell")
+    assert "if (state.route === 'settings') { state.settingsTab = 'health';" in bind_shell
 
 
 def test_theme_is_only_toggled_from_shell_and_persisted_across_contract_versions() -> None:

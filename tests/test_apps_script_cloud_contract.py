@@ -408,14 +408,109 @@ def test_newsletter_recipients_persist_by_scope_across_new_reports() -> None:
     assert "_normalizeNewsletterRecipientStorage_();" in setup
     assert "actual.length > expected.length" in setup
     assert "clearContent();" in setup
-    assert "recipient.scopeKey === (selectedReport && selectedReport.scopeKey)" in app
-    assert "persistidos para este ámbito" in app
+    subscriptions = _function_body(app, "bindSubscriptions")
+    settings = _function_body(app, "renderSettings")
+    update = _function_body(app, "applyNewsletterRecipient")
+    assert "report.scopeKey, report" in subscriptions
+    assert "row.scopeKey === subscriberFilters.scope" in subscriptions
+    assert "byScope.get(row.scopeKey)?.reportId" in subscriptions
+    assert "byScope.get(row.scopeKey).reportId" in subscriptions
+    assert 'value="${UI.escape(report.scopeKey)}"' in settings
+    assert "item.recipientUid === recipient.recipientUid" in update
+
+
+def test_subscription_ui_resolves_current_report_by_scope_and_updates_recipient() -> None:
+    app = _source("App.html")
+    script = (
+        "function applyNewsletterRecipient(recipient) {"
+        + _function_body(app, "applyNewsletterRecipient")
+        + "}\nfunction bindSubscriptions(newsletter) {"
+        + _function_body(app, "bindSubscriptions")
+        + r"""}
+const assert = require('node:assert/strict');
+const email = 'reader@example.test';
+const reports = [
+  {scopeKey: 'argentina::*::contact-center:BEI', reportId: 'new-bei', label: 'BEI'},
+  {scopeKey: 'argentina::*::contact-center:PYME', reportId: 'new-pyme', label: 'PYME'}
+];
+const recipients = reports.map(report => ({
+  recipientUid: report.scopeKey + '::' + email, scopeKey: report.scopeKey,
+  scopeLabel: report.label, email, active: true
+}));
+const newsletter = {reports, recipients, audit: [], sender: {ready: true}};
+const state = {newsletterSettings: newsletter};
+const adminPageSize = 10;
+let subscriberPage = 0, subscriberFilters = {query: '', status: '', scope: ''};
+let filterOptions;
+const nodes = new Map();
+const $ = id => {
+  if (!nodes.has(id)) nodes.set(id, {
+    classList: {add() {}, remove() {}}, focus() {}, scrollIntoView() {},
+    querySelector: () => ({})
+  });
+  return nodes.get(id);
+};
+const window = {
+  RadarFilters: {create(_root, options) {filterOptions = options; return {render() {}};}},
+  confirm: () => true
+};
+const UI = {escape: String, formatNumber: String, empty: () => '', message() {}};
+const renderAdminPagination = (_id, _count, page) => page;
+const renderSettings = async () => {};
+const calls = [];
+const RPC = {async call(name, payload) {
+  assert.equal(name, 'saveNewsletterRecipient');
+  calls.push(payload);
+  const report = reports.find(item => item.reportId === payload.reportId);
+  assert.ok(report);
+  return {
+    recipientUid: report.scopeKey + '::' + payload.email, scopeKey: report.scopeKey,
+    scopeLabel: report.label, email: payload.email, active: payload.active
+  };
+}};
+(async () => {
+  bindSubscriptions(newsletter);
+  assert.match($('admin-subscribers').innerHTML, /BEI/);
+  assert.match($('admin-subscribers').innerHTML, /PYME/);
+  filterOptions.commit({query: '', scope: reports[0].scopeKey, status: ''});
+  assert.match($('admin-subscribers').innerHTML, /BEI/);
+  assert.doesNotMatch($('admin-subscribers').innerHTML, /PYME/);
+  const action = name => ({target: {closest: () => ({dataset: {action: name, index: '0'}})}});
+  await $('admin-subscribers').onclick(action('edit'));
+  assert.equal($('admin-subscriber-email').value, email);
+  assert.equal($('admin-subscriber-email').readOnly, true);
+  assert.equal($('admin-subscriber-report').disabled, true);
+  assert.equal($('admin-subscriber-report').value, 'new-bei');
+  $('admin-newsletter-enabled').checked = false;
+  await $('recipientForm').onsubmit({preventDefault() {}});
+  assert.deepEqual(calls, [{reportId: 'new-bei', email, active: false}]);
+  assert.equal(newsletter.recipients.length, 2);
+  assert.equal(newsletter.recipients[0].active, false);
+  assert.equal(newsletter.recipients[1].active, true);
+  filterOptions.commit({query: '', scope: reports[1].scopeKey, status: ''});
+  await $('admin-subscribers').onclick(action('delete'));
+  assert.deepEqual(calls[1], {reportId: 'new-pyme', email, active: false});
+  assert.equal(newsletter.recipients.length, 2);
+  assert.equal(newsletter.recipients[1].active, false);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    )
+    result = subprocess.run(["node", "-"], input=script, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
 
 
 def test_newsletter_recipient_ui_is_email_only() -> None:
     app = _source("App.html")
 
-    assert "recipientEmail" in app
+    form = re.search(r'<form id="recipientForm">(.*?)</form>', app, re.S)
+    assert form is not None
+    inputs = re.findall(r"<input\b[^>]*>", form.group(1))
+    assert len(inputs) == 2
+    assert 'id="admin-subscriber-email"' in inputs[0]
+    assert 'type="email"' in inputs[0]
+    assert "required" in inputs[0]
+    assert 'id="admin-newsletter-enabled"' in inputs[1]
+    assert 'type="checkbox"' in inputs[1]
     assert "recipientDisplayName" not in app
     assert "Nombre visible" not in app
     assert "Nombre y apellidos" not in app
@@ -799,13 +894,14 @@ def test_admin_console_covers_health_drive_newsletter_analytics_and_summary_char
         "getAdminConsole",
         "recordAnalyticsEvents",
         "getAnalyticsReport",
+        "getUsageAnalytics",
         "saveSummaryChartIds",
     ):
         assert f"function {rpc}" in administration
     assert "Picker" not in administration + app
     assert "folderReference" in app
     assert "recipientForm" in app
-    assert "Añadir destinatario" in app
+    assert "Alta manual" in app
     assert "weekOverWeekPct" in administration
     assert "body_text" in _source("00_Config.gs")
     assert "slides_url" in _source("00_Config.gs")
@@ -814,14 +910,17 @@ def test_admin_console_covers_health_drive_newsletter_analytics_and_summary_char
     assert "context.newsletter.draft.subject" in newsletter
     for label in (
         "Estado de la WebApp",
-        "Carpeta de Drive",
-        "Fuentes JIRA",
-        "Newsletter",
-        "Adopción y analítica",
+        "Almacenamiento y Archivos",
+        "Configuración de negocio",
+        "Suscripciones",
+        "Adopción",
+        "Analítica",
         "Gráficos de Resumen",
         "Actualizar y descargar JSON para Codex",
     ):
         assert label in app
+    assert "Fuentes JIRA" not in app
+    assert "_requireAdmin_();" in _function_body(administration, "getUsageAnalytics")
 
 
 def test_analytics_export_flushes_pending_events_and_is_self_describing() -> None:

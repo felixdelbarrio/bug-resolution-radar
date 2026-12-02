@@ -3378,3 +3378,8 @@ textarea::placeholder{
   .app-shell :is(.source-table-row,.source-table-head,.ingest-source-row,.ingest-source-head){min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
   .app-shell .checkbox-field{white-space:normal}
 }
+
+/* Global actions precede Administration on the desktop; local compact menu is unchanged. */
+.main-nav .nav-utility-start{margin-inline-start:auto}
+.main-nav #admin-nav{margin-inline-start:0}
+@media(max-width:780px),(max-width:960px) and (pointer:coarse){.main-nav .nav-secondary .nav-utility-start{margin-inline-start:0}}

@@ -77,64 +77,33 @@ function _latestImportRun_() {
   })[0] || null;
 }
 
-function _newsletterSentCountForReport_(reportId) {
-  return _readRecords_(RADAR.sheets.newsletterAudit).filter(function (row) {
-    return _text_(row.report_id) === _text_(reportId) &&
-      _text_(row.mode) === 'send' &&
-      _text_(row.status) === 'sent';
-  }).reduce(function (count, row) {
-    return count + Number(row.recipient_count || 0);
-  }, 0);
-}
-
-function getAdminConsole(scopeKey, contactCenter) {
+function getAdminConsole() {
   return _rpc_(function () {
     _requireAdmin_();
-    const record = _activeSnapshotRecordForScope_(_text_(scopeKey), false);
+    const manifest = _workspaceManifest_();
+    const scopes = manifest.scopes;
     const latestImport = _latestImportRun_();
-    const folder = _reportDriveFolderSetting_();
-    const header = record ? _snapshotHeader_(record) : null;
-    const report = record ? _snapshotReportRecords_(record, header).find(function (item) {
-      return item.contact_center === '' || item.contact_center === (_text_(contactCenter) || 'PYME');
-    }) : null;
-    const administration = record ? _snapshotAdministration_(record) : { jiraSources: [] };
-    const analyticsSheet = _sheet_(RADAR.sheets.analyticsEvents);
-    const analyticsEvents = Math.max(0, analyticsSheet.getLastRow() - 1);
-    const analyticsUserColumn = _headersFor_(RADAR.sheets.analyticsEvents).indexOf('user_email') + 1;
-    const analyticsUsers = analyticsEvents
-      ? new Set(analyticsSheet.getRange(2, analyticsUserColumn, analyticsEvents, 1)
-        .getDisplayValues().map(function (row) { return _canonicalEmail_(row[0]); }).filter(Boolean)).size
-      : 0;
+    const reports = _newsletterReports_();
+    const audit = _readRecords_(RADAR.sheets.newsletterAudit);
+    const analytics = _readRecords_(RADAR.sheets.analyticsEvents);
     return {
       health: {
-        status: record ? 'Operativa' : 'Sin snapshot',
+        status: scopes.length ? 'Operativa' : 'Sin snapshot',
         appVersion: RADAR.appVersion,
         contractVersion: RADAR.contractVersion,
         lastImportAt: latestImport ? latestImport.finished_at : null,
-        importedRecords: record ? Number(record.row_count || 0) : 0,
-        newsletterRecipientsSent: report
-          ? _newsletterSentCountForReport_(report.report_id)
-          : 0,
-        snapshotId: record ? _text_(record.snapshot_id) : '',
-        dataVersion: record ? _text_(record.data_version) : '',
-        projectionBytes: record ? Number(record.projection_bytes || 0) : 0,
-        reportSlides: report ? Number(report.slide_count || 0) : 0,
-        applicationUrl: _applicationBaseUrl_(),
-        versionUrl: record
-          ? _applicationBaseUrl_() + '?v=' + encodeURIComponent(_text_(record.data_version))
-          : _applicationBaseUrl_(),
-        slidesUrl: report ? _text_(report.slides_url) : '',
-        generatedAt: header ? header.generatedAt : null,
+        publishedScopes: scopes.length,
+        publishedReports: reports.length,
+        newsletterRecipientsSent: audit.filter(row => _text_(row.mode) === 'send' && _text_(row.status) === 'sent')
+          .reduce((count, row) => count + Number(row.recipient_count || 0), 0),
+        analyticsUsers: new Set(analytics.map(row => _canonicalEmail_(row.user_email)).filter(Boolean)).size,
+        analyticsEvents: analytics.length,
+        applicationUrl: _sanitizeUrl_(ScriptApp.getService().getUrl() || ''),
         accessPolicy: 'Dominio @' + RADAR.allowedDomain,
-        analyticsUsers: analyticsUsers,
-        analyticsEvents: analyticsEvents
+        generatedAt: _nowIso_()
       },
-      reportDriveFolder: folder,
-      summaryCharts: {
-        selected: _configuredSummaryChartIds_(),
-        defaults: SUMMARY_CHART_DEFAULTS.slice()
-      },
-      jiraSources: administration.jiraSources || []
+      reportDriveFolder: _reportDriveFolderSetting_(),
+      summaryCharts: { selected: _configuredSummaryChartIds_(), defaults: SUMMARY_CHART_DEFAULTS.slice() }
     };
   });
 }
@@ -363,4 +332,216 @@ function getAnalyticsReport(request) {
     };
     return report;
   });
+}
+
+/** Market Pulse adoption/usage projection over BRR's existing AnalyticsEvents sheet. */
+function getUsageAnalytics() {
+  return _rpc_(function () {
+    _requireAdmin_();
+    const source = _readRecords_(RADAR.sheets.analyticsEvents);
+    const now = new Date();
+    const rows = [];
+    let excludedAnonymous = 0;
+    let excludedInvalid = 0;
+    source.forEach(function (row) {
+      const stamp = _date_(row.event_at);
+      if (!stamp || stamp > now || !_text_(row.session_id)) { excludedInvalid += 1; return; }
+      if (!_canonicalEmail_(row.user_email)) { excludedAnonymous += 1; return; }
+      const details = _safeJsonParse_(row.details_json, {}) || {};
+      const name = _text_(row.event_name);
+      const view = _text_(row.route) === 'dashboard' ? _text_(row.panel) : _text_(row.route);
+      const type = _text_(row.status) === 'error' || name === 'client_error' ? 'ERROR' :
+        ['app_open', 'navigation', 'admin_navigation'].includes(name) ? 'VIEW' :
+        /filter|selected|selection/i.test(name) ? 'FILTER' :
+        /rpc|performance|timing/i.test(name) || Number(row.duration_ms) > 0 ? 'PERFORMANCE' : 'ACTION';
+      const measuredDevice = _text_(details._telemetry && details._telemetry.device);
+      const ua = _text_(row.user_agent);
+      const device = ['DESKTOP','MOBILE','TABLET'].includes(measuredDevice) ? measuredDevice :
+        /iPad|Tablet|Android(?!.*Mobile)/i.test(ua) ? 'TABLET' :
+        /Mobile|iPhone|iPod/i.test(ua) ? 'MOBILE' : 'UNKNOWN';
+      rows.push([stamp, _canonicalEmail_(row.user_email), _text_(row.session_id), type, view,
+        name, _sanitizeText_(details.message || '', 240), device]);
+    });
+    rows.sort((a, b) => a[0].getTime() - b[0].getTime());
+    return _buildRadarUsageAnalytics_(rows, 'UTC', now, {
+      totalRows: source.length, rowsAnalyzed: rows.length, truncated: source.length >= 50000,
+      excludedAnonymous: excludedAnonymous, excludedInvalid: excludedInvalid
+    });
+  });
+}
+
+function _buildRadarUsageAnalytics_(rows, timeZone, now, tracking) {
+  const indexes = {timestamp:0,user_email:1,session_id:2,event_type:3,view:4,action:5,detail:6,device:7};
+  const today = _radarUsageDateKey_(now, timeZone);
+  const month = today.slice(0, 7);
+  const year = today.slice(0, 4);
+  const currentWeek = _radarUsageWeekKey_(today);
+  const previousWeek = _radarUsageOffsetDateKey_(currentWeek, -7);
+  const previousComparableEnd = _radarUsageOffsetDateKey_(today, -7);
+  const daily = {};
+  const users = {};
+  const views = {};
+  const actions = {};
+  const devices = {};
+  const unique = { day: {}, month: {}, year: {}, week: {}, previousWeek: {} };
+  const sessions = { day: {}, month: {}, year: {}, week: {}, previousWeek: {} };
+  let eventsToday = 0;
+  let errorsMonth = 0;
+
+  const adoption = new Map();
+  const adoptionStart = now.getTime() - 30 * 86400000;
+  (rows || []).forEach(function (row) {
+    const timestamp = row[indexes.timestamp];
+    if (!(timestamp instanceof Date) || !Number.isFinite(timestamp.getTime()) || timestamp > now) return;
+    const dateKey = _radarUsageDateKey_(timestamp, timeZone);
+    const email = _canonicalEmail_(row[indexes.user_email]);
+    if (!email) return;
+    const rawSession = _text_(row[indexes.session_id]);
+    if (!rawSession) return;
+    const sessionId = email + '|' + rawSession;
+    if (dateKey >= currentWeek && dateKey <= today) {
+      unique.week[email] = true; sessions.week[sessionId] = true;
+    } else if (dateKey >= previousWeek && dateKey <= previousComparableEnd) {
+      unique.previousWeek[email] = true; sessions.previousWeek[sessionId] = true;
+    }
+    if (!adoption.has(email)) adoption.set(email, { email, sessions: new Set(), events: 0, first: timestamp, last: timestamp,
+      recentSessions: new Set(), recentEvents: 0 });
+    const active = adoption.get(email);
+    active.sessions.add(rawSession);
+    active.events++;
+    if (timestamp < active.first) active.first = timestamp;
+    if (timestamp > active.last) active.last = timestamp;
+    if (timestamp.getTime() >= adoptionStart) {
+      active.recentSessions.add(rawSession);
+      active.recentEvents++;
+    }
+    const day = daily[dateKey] || (daily[dateKey] = { users: {}, sessions: {}, events: 0, errors: 0 });
+    day.users[email] = true; day.sessions[sessionId] = true; day.events += 1;
+    if (dateKey.slice(0, 4) !== year) return;
+    const type = _text_(row[indexes.event_type]);
+    const view = _text_(row[indexes.view]).toLowerCase();
+    const action = _text_(row[indexes.action]);
+    const device = _text_(row[indexes.device]) || 'UNKNOWN';
+    const item = users[email] || (users[email] = {
+      email: email, sessions: {}, activeDays: {}, views: 0, actions: 0, errors: 0, events: 0,
+      firstSeenAt: timestamp, lastSeenAt: timestamp
+    });
+    item.events++;
+    item.sessions[sessionId] = true;
+    item.activeDays[dateKey] = true;
+    item.firstSeenAt = timestamp < item.firstSeenAt ? timestamp : item.firstSeenAt;
+    item.lastSeenAt = timestamp > item.lastSeenAt ? timestamp : item.lastSeenAt;
+    unique.year[email] = true;
+    sessions.year[sessionId] = true;
+    if (dateKey === today) {
+      unique.day[email] = true; sessions.day[sessionId] = true; eventsToday += 1;
+    }
+    if (dateKey.slice(0, 7) === month) {
+      unique.month[email] = true; sessions.month[sessionId] = true;
+    }
+    if (type === 'VIEW' && view) {
+      item.views += 1;
+      views[view] = (views[view] || 0) + 1;
+    } else if (type === 'ACTION' || type === 'FILTER') {
+      item.actions += 1;
+      if (action) actions[action] = (actions[action] || 0) + 1;
+    } else if (type === 'ERROR') {
+      item.errors += 1; day.errors += 1;
+      if (dateKey.slice(0, 7) === month) errorsMonth += 1;
+    }
+    devices[device] = (devices[device] || 0) + 1;
+  });
+
+  const ranking = Object.keys(users).map(function (email) {
+    const item = users[email];
+    return {
+      email: email, sessions: Object.keys(item.sessions).length,
+      activeDays: Object.keys(item.activeDays).length, views: item.views,
+      actions: item.actions, errors: item.errors, events: item.events,
+      firstSeenAt: item.firstSeenAt.toISOString(), lastSeenAt: item.lastSeenAt.toISOString()
+    };
+  }).sort(function (a, b) {
+    return b.activeDays - a.activeDays || b.sessions - a.sessions || b.views - a.views ||
+      a.email.localeCompare(b.email);
+  });
+  const leastActive = ranking.slice().sort(function (a, b) {
+    return a.activeDays - b.activeDays || a.sessions - b.sessions || a.views - b.views ||
+      a.lastSeenAt.localeCompare(b.lastSeenAt);
+  });
+  const dailyTrend = [];
+  for (let offset = -29; offset <= 0; offset += 1) {
+    const key = _radarUsageOffsetDateKey_(today, offset);
+    const item = daily[key] || { users: {}, sessions: {}, events: 0, errors: 0 };
+    dailyTrend.push({
+      date: key, users: Object.keys(item.users).length, sessions: Object.keys(item.sessions).length,
+      events: item.events, errors: item.errors
+    });
+  }
+  const currentWeekUsers = Object.keys(unique.week).length;
+  const previousWeekUsers = Object.keys(unique.previousWeek).length;
+  const currentWeekSessions = Object.keys(sessions.week).length;
+  const previousWeekSessions = Object.keys(sessions.previousWeek).length;
+  return {
+    generatedAt: now.toISOString(),
+    kpis: {
+      usersToday: Object.keys(unique.day).length,
+      usersMonth: Object.keys(unique.month).length,
+      usersYear: Object.keys(unique.year).length,
+      sessionsToday: Object.keys(sessions.day).length,
+      sessionsMonth: Object.keys(sessions.month).length,
+      sessionsYear: Object.keys(sessions.year).length,
+      eventsToday: eventsToday,
+      errorsMonth: errorsMonth
+    },
+    weekOverWeek: {
+      users: currentWeekUsers, previousUsers: previousWeekUsers,
+      usersChangePct: _radarUsageChangePct_(currentWeekUsers, previousWeekUsers),
+      sessions: currentWeekSessions, previousSessions: previousWeekSessions,
+      sessionsChangePct: _radarUsageChangePct_(currentWeekSessions, previousWeekSessions)
+    },
+    dailyTrend: dailyTrend.slice(-14),
+    adoptionTrend: dailyTrend,
+    topViews: _radarUsageCountRanking_(views),
+    topActions: _radarUsageCountRanking_(actions),
+    devices: _radarUsageCountRanking_(devices),
+    adoptionUsers: [...adoption.values()].map(row => ({
+      email: row.email, sessions: row.sessions.size, events: row.events,
+      recentSessions: row.recentSessions.size, recentEvents: row.recentEvents,
+      firstSeenAt: row.first.toISOString(), lastSeenAt: row.last.toISOString()
+    })).sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt) || a.email.localeCompare(b.email)),
+    mostActive: ranking.slice(0, 10),
+    leastActive: leastActive.slice(0, 10),
+    tracking: Object.assign({}, tracking || {}, {
+      coverageStart: rows && rows.length && rows[0][indexes.timestamp] instanceof Date ?
+        rows[0][indexes.timestamp].toISOString() : ''
+    })
+  };
+}
+
+function _radarUsageCountRanking_(counts) {
+  return Object.keys(counts || {}).map(function (key) {
+    return { key: key, count: counts[key] };
+  }).sort(function (a, b) { return b.count - a.count || a.key.localeCompare(b.key); });
+}
+
+function _radarUsageChangePct_(current, previous) {
+  if (!previous) return current ? null : 0;
+  return Math.round((current - previous) / previous * 1000) / 10;
+}
+
+function _radarUsageDateKey_(value, timeZone) {
+  return Utilities.formatDate(value, timeZone, 'yyyy-MM-dd');
+}
+
+function _radarUsageOffsetDateKey_(dateKey, offset) {
+  const date = new Date(dateKey + 'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
+function _radarUsageWeekKey_(dateKey) {
+  const date = new Date(dateKey + 'T00:00:00Z');
+  const day = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() - day + 1);
+  return date.toISOString().slice(0, 10);
 }

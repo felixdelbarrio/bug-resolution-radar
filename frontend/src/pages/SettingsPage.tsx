@@ -44,6 +44,7 @@ const ContactCenterPymePage = lazy(() =>
 type SettingsTabId =
   | "taxonomies"
   | "preferences"
+  | "business"
   | "jira"
   | "helix"
   | "rollups"
@@ -59,13 +60,14 @@ type SourceDraftRow = WorkspaceSource & {
 
 const settingsTabs: Array<{ id: SettingsTabId; label: string }> = [
   { id: "preferences", label: "Preferencias" },
+  { id: "business", label: "Configuración de negocio" },
   { id: "jira", label: "Jira" },
   { id: "helix", label: "Helix" },
   { id: "rollups", label: "Agregador" },
   { id: "taxonomies", label: "Taxonomías" },
   { id: "contact-center-pyme", label: "Contact Center PYME" },
   { id: "cache", label: "Cache" },
-  { id: "telemetry", label: "Telemetría" },
+  { id: "telemetry", label: "Analítica" },
   { id: "ingest", label: "Ingesta" }
 ];
 
@@ -426,8 +428,9 @@ export function SettingsPage() {
   const downloadTarget = useQuery({
     queryKey: ["download-target"],
     queryFn: () => fetchJson<DownloadTargetPayload>("/api/downloads/target"),
-    enabled: activeTab === "preferences"
+    enabled: activeTab === "business"
   });
+  const [businessCatalog, setBusinessCatalog] = useState<"storage" | "summary">("storage");
   const [telemetryDays, setTelemetryDays] = useState<number>(30);
   const telemetrySummary = useQuery({
     queryKey: ["telemetry-summary", telemetryDays],
@@ -597,7 +600,6 @@ export function SettingsPage() {
   }
 
   const savePreferences = async () => {
-    const summaryCsv = favorites.join(",");
     const payload: SettingsPayload = {
       ...savedPayload,
       values: {
@@ -614,16 +616,24 @@ export function SettingsPage() {
           ? "true"
           : "false",
         OPEN_ISSUES_FOCUS_MODE: asText(values.OPEN_ISSUES_FOCUS_MODE || "criticidad_alta"),
-        REPORT_PPT_DOWNLOAD_DIR: configuredDownloadDir,
-        PERIOD_PPT_TEMPLATE_PATH: "",
-        DASHBOARD_SUMMARY_CHARTS: summaryCsv,
-        TREND_SELECTED_CHARTS: summaryCsv
+        PERIOD_PPT_TEMPLATE_PATH: ""
       },
       jiraRootCauseLabelsByCountry: draft.jiraRootCauseLabelsByCountry
     };
     const saved = await saveSettings.mutateAsync(payload);
     syncFromSaved(saved, "Preferencias guardadas.");
   }
+
+  const saveBusiness = async () => {
+    const summaryCsv = favorites.join(",");
+    const patch: SettingsPayload["values"] = businessCatalog === "storage"
+      ? { REPORT_PPT_DOWNLOAD_DIR: configuredDownloadDir }
+      : { DASHBOARD_SUMMARY_CHARTS: summaryCsv, TREND_SELECTED_CHARTS: summaryCsv };
+    const saved = await saveSettings.mutateAsync({
+      ...savedPayload, values: { ...savedPayload.values, ...patch }
+    });
+    syncFromSaved(saved, "Catálogo guardado.");
+  };
 
   const saveJira = async () => {
     const deletedSourceIds = jiraRows
@@ -843,13 +853,14 @@ export function SettingsPage() {
             <h3>Administración del radar</h3>
           </div>
         </div>
-        <nav className="subtab-strip" aria-label="Navegación de configuración">
+        <nav className="admin-tabs" aria-label="Secciones de Administración" role="tablist">
           {availableTabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
-              className={cn("subtab-button", tab.id === "ingest" && "desktop-only", activeTab === tab.id && "subtab-button-active")}
-              aria-current={activeTab === tab.id ? "page" : undefined}
+              className={cn("admin-tab", tab.id === "ingest" && "desktop-only", activeTab === tab.id && "active")}
+              role="tab"
+              aria-selected={activeTab === tab.id}
               onClick={() => dashboardState.update({ settingsTab: tab.id })}
             >
               {tab.label}
@@ -971,6 +982,72 @@ export function SettingsPage() {
           </section>
 
           <section className="panel-card page-stack">
+            <h3>Configuración informe Seguimiento del periodo</h3>
+            <label className="checkbox-field checkbox-field-panel">
+              <input
+                type="checkbox"
+                checked={normalizeBool(values.PERIOD_REPORT_FUNCTIONALITY_DETAIL_ENABLED, false)}
+                onChange={(event) =>
+                  setValue(
+                    "PERIOD_REPORT_FUNCTIONALITY_DETAIL_ENABLED",
+                    event.target.checked ? "true" : "false"
+                  )
+                }
+              />
+              <span>Detalle Incidencias abiertas por funcionalidad</span>
+            </label>
+            <div className="page-stack">
+              <h4>Criterio de foco en abiertas</h4>
+              <div className="radio-stack">
+                <label className="radio-card">
+                  <input
+                    type="radio"
+                    checked={asText(values.OPEN_ISSUES_FOCUS_MODE || "criticidad_alta") === "criticidad_alta"}
+                    onChange={() => setValue("OPEN_ISSUES_FOCUS_MODE", "criticidad_alta")}
+                  />
+                  <span>Criticidad alta (Impedimento / High / Highest)</span>
+                </label>
+                <label className="radio-card">
+                  <input
+                    type="radio"
+                    checked={asText(values.OPEN_ISSUES_FOCUS_MODE || "criticidad_alta") === "maestras"}
+                    onChange={() => setValue("OPEN_ISSUES_FOCUS_MODE", "maestras")}
+                  />
+                  <span>Incidencias maestras</span>
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <section className="panel-card page-stack">
+            <div className="settings-actions-row">
+              <button
+                type="button"
+                className="action-button"
+                disabled={saveSettings.isPending}
+                onClick={() => void savePreferences()}
+              >
+                {saveSettings.isPending ? "Guardando..." : "Guardar configuración"}
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={restoreSettings.isPending}
+                onClick={() => void handleRestore()}
+              >
+                {restoreSettings.isPending ? "Restaurando..." : "Restaurar ejemplo"}
+              </button>
+            </div>
+          </section>
+        </section>
+      ) : null}
+
+      {activeTab === "business" ? (
+        <section className="admin-content admin-tab-panel panel page-stack" aria-label="Configuración de negocio">
+          <div className="panel-header"><div><p className="section-kicker">Administración</p><h3>Configuración de negocio</h3></div></div>
+          <div className="panel-body"><label className="select-field">Catálogo <select className="select-control" value={businessCatalog} onChange={(event) => setBusinessCatalog(event.target.value as "storage" | "summary")}><option value="storage">Almacenamiento y Archivos</option><option value="summary">Gráficos de Resumen</option></select></label></div>
+          {businessCatalog === "storage" ? (
+          <section className="panel-card page-stack">
             <h3>Descargas de informes</h3>
             {!configuredDownloadDir &&
             downloadTarget.data?.source === "system" &&
@@ -1014,44 +1091,7 @@ export function SettingsPage() {
             </p>
           </section>
 
-          <section className="panel-card page-stack">
-            <h3>Configuración informe Seguimiento del periodo</h3>
-            <label className="checkbox-field checkbox-field-panel">
-              <input
-                type="checkbox"
-                checked={normalizeBool(values.PERIOD_REPORT_FUNCTIONALITY_DETAIL_ENABLED, false)}
-                onChange={(event) =>
-                  setValue(
-                    "PERIOD_REPORT_FUNCTIONALITY_DETAIL_ENABLED",
-                    event.target.checked ? "true" : "false"
-                  )
-                }
-              />
-              <span>Detalle Incidencias abiertas por funcionalidad</span>
-            </label>
-            <div className="page-stack">
-              <h4>Criterio de foco en abiertas</h4>
-              <div className="radio-stack">
-                <label className="radio-card">
-                  <input
-                    type="radio"
-                    checked={asText(values.OPEN_ISSUES_FOCUS_MODE || "criticidad_alta") === "criticidad_alta"}
-                    onChange={() => setValue("OPEN_ISSUES_FOCUS_MODE", "criticidad_alta")}
-                  />
-                  <span>Criticidad alta (Impedimento / High / Highest)</span>
-                </label>
-                <label className="radio-card">
-                  <input
-                    type="radio"
-                    checked={asText(values.OPEN_ISSUES_FOCUS_MODE || "criticidad_alta") === "maestras"}
-                    onChange={() => setValue("OPEN_ISSUES_FOCUS_MODE", "maestras")}
-                  />
-                  <span>Incidencias maestras</span>
-                </label>
-              </div>
-            </div>
-          </section>
-
+          ) : (
           <section className="panel-card page-stack">
             <h3>Define los 3 gráficos favoritos</h3>
             <div className="settings-form-grid favorites-grid">
@@ -1073,26 +1113,8 @@ export function SettingsPage() {
             </div>
           </section>
 
-          <section className="panel-card page-stack">
-            <div className="settings-actions-row">
-              <button
-                type="button"
-                className="action-button"
-                disabled={saveSettings.isPending}
-                onClick={() => void savePreferences()}
-              >
-                {saveSettings.isPending ? "Guardando..." : "Guardar configuración"}
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={restoreSettings.isPending}
-                onClick={() => void handleRestore()}
-              >
-                {restoreSettings.isPending ? "Restaurando..." : "Restaurar ejemplo"}
-              </button>
-            </div>
-          </section>
+          )}
+          <div className="actions"><button className="button primary" type="button" disabled={saveSettings.isPending} onClick={() => void saveBusiness()}>Guardar configuración</button></div>
         </section>
       ) : null}
 
