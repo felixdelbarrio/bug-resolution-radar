@@ -415,7 +415,7 @@ def test_newsletter_recipients_persist_by_scope_across_new_reports() -> None:
     assert "row.scopeKey === subscriberFilters.scope" in subscriptions
     assert "byScope.get(row.scopeKey)?.reportId" in subscriptions
     assert "byScope.get(row.scopeKey).reportId" in subscriptions
-    assert 'value="${UI.escape(report.scopeKey)}"' in settings
+    assert 'value="${UI.escape(scope.scopeKey)}"' in settings
     assert "item.recipientUid === recipient.recipientUid" in update
 
 
@@ -724,7 +724,7 @@ const refreshScopeSelection = async epoch => assert.equal(epoch, state.navigatio
   assert.equal(state.contactCenter, 'BEI');
   assert.equal(state.page, 1);
   assert.equal(filterValues().scopeMode, 'country');
-  assert.equal(initialFilterValues().scopeMode, 'source');
+  assert.equal(initialFilterValues().scopeMode, 'country');
   await commitFilters({...filterValues(), scopeMode: 'source', scope: 'mx::core'});
   assert.equal(state.scopeKey, 'ar::*');
   await commitFilters({...filterValues(), scopeMode: 'source', scope: 'ar::*'});
@@ -919,7 +919,7 @@ def test_admin_console_covers_health_drive_newsletter_analytics_and_summary_char
         "Adopción",
         "Analítica",
         "Gráficos de Resumen",
-        "Actualizar y descargar JSON para Codex",
+        "Actualizar y descargar JSON de telemetría",
     ):
         assert label in app
     assert "Fuentes JIRA" not in app
@@ -1258,6 +1258,101 @@ assert($('workspaceContactCenter').value === 'PYME', 'reset on return');
 state.bootstrap.scopes[0].contactCenterEnabled = false;
 syncScope();
 assert($('workspaceContactCenterField').hidden, 'disabled hidden');
+"""
+    result = subprocess.run(
+        ["node", "-"], input=script, text=True, capture_output=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_browser_country_defaults_to_authorized_aggregate_without_overriding_shared_scope() -> None:
+    app = _source("App.html")
+    script = ""
+    for name, args in [
+        ("aggregateScope", "scopes"),
+        ("browserCountry", "scopes, languages, timeZone"),
+        ("initialScopeKey", "bootstrap, shared, languages, timeZone"),
+    ]:
+        script += f"function {name}({args}) {{" + _function_body(app, name) + "}\n"
+    script += r"""
+const assert = require('node:assert/strict');
+const scopes = [
+  {country:'Argentina',scopeKey:'ar::core',scopeMode:'source'},
+  {country:'Argentina',scopeKey:'ar::*',scopeMode:'country'},
+  {country:'España',scopeKey:'es::*',scopeMode:'country'},
+  {country:'México',scopeKey:'mx::core',scopeMode:'source'}
+];
+const bootstrap = {scopes, initialState:{scopeKey:'ar::core'}};
+assert.equal(initialScopeKey(bootstrap,false,['es-AR'],'Europe/Madrid'),'ar::*');
+assert.equal(initialScopeKey(bootstrap,false,['en-US','es-MX'],'Europe/Madrid'),'mx::core');
+assert.equal(initialScopeKey(bootstrap,false,['es'],'America/Argentina/Cordoba'),'ar::*');
+assert.equal(initialScopeKey(bootstrap,false,['es'],'Atlantic/Canary'),'es::*');
+assert.equal(initialScopeKey(bootstrap,false,['en-US'],'UTC'),'es::*');
+assert.equal(initialScopeKey({scopes:scopes.slice(0,2)},false,['es-MX'],'UTC'),'ar::*');
+assert.equal(initialScopeKey(bootstrap,true,['es-ES'],'Europe/Madrid'),'ar::core');
+assert.equal(initialScopeKey({scopes:[]},false,['es-ES'],'Europe/Madrid'),'');
+"""
+    result = subprocess.run(
+        ["node", "-"], input=script, text=True, capture_output=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_newsletter_catalog_keeps_subscriptions_without_current_report() -> None:
+    script = (
+        _source("56_Newsletter.gs")
+        + r"""
+const assert = require('node:assert/strict');
+const RADAR = {sheets:{newsletterRecipients:'recipients'}};
+function _text_(value) { return String(value || ''); }
+function _canonicalEmail_(value) { return _text_(value).toLowerCase(); }
+function _workspaceManifest_() { return {scopes:[
+  {scopeKey:'mx::*',scopeLabel:'México'},
+  {scopeKey:'ar::*',scopeLabel:'Argentina'},
+  {scopeKey:'es::*',scopeLabel:'España'}
+]}; }
+function _newsletterReports_() { return [{
+  scopeKey:'mx::*',baseScopeKey:'mx::*',label:'México',reportId:'mx-report'
+}, {scopeKey:'es::*::contact-center:BEI',baseScopeKey:'es::*',label:'España · BEI',reportId:'es-bei'}]; }
+function _readRecords_() { return [
+  {scope_key:'ar::*',scope_label:'Argentina',recipient_uid:'ar::*::a@bbva.com',email:'a@bbva.com',active:true},
+  {scope_key:'mx::*',scope_label:'México',recipient_uid:'mx::*::m@bbva.com',email:'m@bbva.com',active:true},
+  {scope_key:'co::*',scope_label:'Colombia',recipient_uid:'co::*::c@bbva.com',email:'c@bbva.com',active:false}
+]; }
+function _newsletterSenderIdentity_() { return {ready:true}; }
+function _newsletterAuditPayload_() { return []; }
+const data = _newsletterSettingsPayload_();
+assert.equal(data.recipients.length,3);
+assert.equal(data.reports.length,2);
+assert.deepEqual(data.scopeCatalog.map(row=>[row.label,row.reportAvailable]),[
+  ['Argentina',false],['Colombia',false],['España · BEI',true],['México',true]
+]);
+assert.ok(!data.scopeCatalog.some(row=>row.scopeKey==='es::*'));
+"""
+    )
+    result = subprocess.run(
+        ["node", "-"], input=script, text=True, capture_output=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_plotly_legend_uses_active_theme_even_with_materialized_colors() -> None:
+    charts = _source("Charts.html")
+    script = "function themedFigure(figure) {" + _function_body(charts, "themedFigure") + "}\n"
+    script += r"""
+const assert = require('node:assert/strict');
+const palette = () => ({text:'#f7f8f8',surface:'#11192d',border:'#334056',transparent:'transparent',series:['#85c8ff']});
+const token = () => 'Arial';
+const UI = {semanticColor:()=>''};
+const figure = {data:[{type:'bar',name:'Issues'}],layout:{legend:{bgcolor:'#ffffff',bordercolor:'#ddd',font:{size:13,color:'#111'},title:{text:'Estado',font:{color:'#000'}}}}};
+const legend = themedFigure(figure).layout.legend;
+assert.equal(legend.bgcolor,'#11192d');
+assert.equal(legend.bordercolor,'#334056');
+assert.equal(legend.font.color,'#f7f8f8');
+assert.equal(legend.font.size,13);
+assert.equal(legend.title.text,'Estado');
+assert.equal(legend.title.font.color,'#f7f8f8');
+assert.equal(figure.layout.legend.bgcolor,'#ffffff');
 """
     result = subprocess.run(
         ["node", "-"], input=script, text=True, capture_output=True, check=False

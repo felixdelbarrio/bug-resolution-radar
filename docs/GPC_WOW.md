@@ -8,7 +8,7 @@ proyección cloud y WebApp GPC.
 
 ## Flujo feature → develop
 
-1. Crear una rama corta desde el último `develop`, con prefijo `codex/`, `feature/` o
+1. Crear una rama corta desde el último `develop`, con prefijo `feature/` o
    `fix/`.
 2. Ejecutar `make CI`. Para iterar solo sobre cloud puede usarse primero
    `make ci-gpc`.

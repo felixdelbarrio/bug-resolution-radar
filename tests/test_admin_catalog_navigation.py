@@ -20,12 +20,13 @@ def test_desktop_business_catalogs_and_logs_reuse_existing_forms() -> None:
         "ingest",
         "storage",
         "summary",
+        "cache",
     ):
         assert f'id: "{key}"' in catalogs
         assert f'activeTab === "{key}"' in source
         assert f'id: "{key}"' not in sections
     assert sections.index('id: "business"') < sections.index('id: "logs"')
-    assert 'id: "cache"' in sections
+    assert 'id: "cache"' not in sections
     assert 'id: "telemetry"' not in sections
     assert 'id="admin-business-section"' in source
     assert 'id="admin-log-section"' in source
@@ -40,3 +41,8 @@ def test_desktop_business_catalogs_and_logs_reuse_existing_forms() -> None:
     assert '"/api/telemetry/summary"' in source
     assert '"/api/telemetry/export/save"' in source
     assert "await flushTelemetry();" in source
+
+
+def test_local_telemetry_export_has_neutral_filename() -> None:
+    source = (ROOT / "src" / "bug_resolution_radar" / "api" / "app.py").read_text(encoding="utf-8")
+    assert 'filename = f"radar_telemetria_{datetime.now().strftime(' in source

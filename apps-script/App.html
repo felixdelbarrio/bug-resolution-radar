@@ -329,7 +329,6 @@ const App = (() => {
       window.localStorage.setItem('bug-resolution-radar:theme', state.dark ? 'dark' : 'light');
       if (isShared()) return;
       window.localStorage.setItem(`bug-resolution-radar:preferences:${state.bootstrap.app.contractVersion}`, JSON.stringify({
-        scopeKey: state.scopeKey,
         trendChart: state.trendChart,
         insightsId: state.insightsId,
         issuesView: state.issuesView,
@@ -359,7 +358,8 @@ const App = (() => {
       reports.title = adminReports ? 'Newsletter del ámbito completo' : 'Presentación del ámbito completo';
       reports.setAttribute('aria-label', adminReports ? 'Probar o enviar newsletter' : 'Abrir presentación publicada');
     }
-    $('themeToggle').innerHTML = '<span class="icon" aria-hidden="true">' + UI.icon(state.dark ? 'sun' : 'moon') + '</span><span>' + (state.dark ? 'Claro' : 'Oscuro') + '</span>';
+    $('themeToggle').innerHTML = '<span class="icon" aria-hidden="true">' + UI.icon(state.dark ? 'sun' : 'moon') + '</span>';
+    $('themeToggle').title = state.dark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro';
     $('themeToggle').setAttribute('aria-label', state.dark ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro');
   }
 
@@ -386,6 +386,32 @@ const App = (() => {
     return scopes.find(scope => scope.scopeMode === 'country') || null;
   }
 
+  // Same region-first, timezone-second strategy as Market Pulse. Never use an
+  // inferred country to extend access; only select from the authorized manifest.
+  function browserCountry(scopes, languages, timeZone) {
+    const names = { AR: 'Argentina', CO: 'Colombia', ES: 'España', MX: 'México', PE: 'Perú', TR: 'Turquía', UY: 'Uruguay', VE: 'Venezuela' };
+    const fold = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const countryFor = code => scopes.find(scope => fold(scope.country) === fold(names[code]) || fold(scope.country) === fold(code))?.country;
+    for (const language of languages || []) {
+      let region;
+      try { region = new Intl.Locale(language).region; } catch (_) {}
+      const country = region && countryFor(region);
+      if (country) return country;
+    }
+    const marketsByZone = { 'Europe/Istanbul': 'TR', 'Europe/Madrid': 'ES', 'Atlantic/Canary': 'ES', 'America/Mexico_City': 'MX', 'America/Bogota': 'CO', 'America/Lima': 'PE', 'America/Montevideo': 'UY', 'America/Caracas': 'VE' };
+    const region = timeZone?.startsWith('America/Argentina/') || timeZone === 'America/Buenos_Aires' ? 'AR' : marketsByZone[timeZone];
+    return (region && countryFor(region)) || countryFor('ES') || scopes[0]?.country || '';
+  }
+
+  function initialScopeKey(bootstrap, shared, languages, timeZone) {
+    const scopes = bootstrap.scopes || [];
+    const initial = scopes.find(scope => scope.scopeKey === bootstrap.initialState?.scopeKey);
+    if (shared) return initial?.scopeKey || scopes[0]?.scopeKey || '';
+    const country = browserCountry(scopes, languages, timeZone);
+    const related = scopes.filter(scope => scope.country === country);
+    return (aggregateScope(related) || related[0] || initial || scopes[0])?.scopeKey || '';
+  }
+
   function filterValues() {
     const active = currentScope();
     const sources = active ? countryScopes(active.country).filter(scope => scope.scopeMode === 'source') : [];
@@ -393,9 +419,10 @@ const App = (() => {
     return { scopeMode: active && active.scopeMode || '', scope: source ? source.scopeKey : '', contactCenter: state.contactCenter, trendChart: state.trendChart, insightsId: state.insightsId };
   }
   function initialFilterValues() {
-    // A scope can only be cleared to a published, authorized individual source.
     const values = filterValues();
-    const scopeMode = isAdmin() && !isShared() && values.scope ? 'source' : values.scopeMode;
+    const active = currentScope();
+    const scopeMode = isAdmin() && !isShared() && active && aggregateScope(countryScopes(active.country))
+      ? 'country' : values.scopeMode;
     return { ...values, scopeMode, contactCenter: isShared() ? (state.bootstrap.initialState.contactCenter || 'PYME') : 'PYME', trendChart: 'timeseries', insightsId: 'evolution' };
   }
   function syncFilterToolbar() {
@@ -1067,7 +1094,7 @@ const App = (() => {
     const root = $('settingsImport');
     if (!root || !isAdmin() || isShared() || window.RadarResponsive.isCompact()) return;
     const epoch = state.navigationEpoch;
-    const stillCurrent = () => epoch === state.navigationEpoch && state.route === 'settings' && state.settingsTab === 'ingest' && root.isConnected;
+    const stillCurrent = () => epoch === state.navigationEpoch && state.route === 'settings' && state.settingsTab === 'business' && state.businessCatalog === 'ingest' && root.isConnected;
     const validation = state.transferValidation;
     const administration = state.bootstrap.administration || {};
     if (!administration.importReady) {
@@ -1255,7 +1282,7 @@ const App = (() => {
         <div class="activity-navigation">${control(-1,"Ver días anteriores")}<ul class="activity-chart" tabindex="0" aria-label="${UI.escape(label)}">${days.map((day,i)=>{
           const month=day.date.slice(0,7), value=primary(day);
           const description=`${usageDateLabel(day.date)} · ${UI.formatNumber(value)} ${label.toLocaleLowerCase("es-ES")}`;
-          return `<li class="activity-column" data-date="${day.date}" aria-label="${UI.escape(description)}" title="${UI.escape(description)}"><span>${UI.formatNumber(value)}</span>
+          return `<li class="activity-column ${(Number(day.date.slice(0,4))*12+Number(day.date.slice(5,7))) & 1 ? 'activity-month-alternate' : ''}" data-date="${day.date}" aria-label="${UI.escape(description)}" title="${UI.escape(description)}"><span>${UI.formatNumber(value)}</span>
             <div class="activity-bars"><i style="height:${100*value/max}%"></i></div>
             <time datetime="${day.date}">${day.date.slice(8)}</time>${days[i-1]?.date.slice(0,7)!==month?`<span class="activity-month" style="--days:${months.get(month)}">${UI.escape(monthFormat.format(new Date(month+"-01T00:00:00Z")))}</span>`:""}</li>`;
         }).join("")}</ul>${control(1,"Ver días siguientes")}</div></section>`;
@@ -1409,10 +1436,10 @@ const App = (() => {
       subscriberPage = renderAdminPagination('admin-subscriber-pagination',filtered.length,subscriberPage,page=>{subscriberPage=page;render()});
       const selected = filtered.slice(subscriberPage*adminPageSize,(subscriberPage+1)*adminPageSize);
       const headings = ['Suscriptor','Ámbito','Estado','Último envío','Acciones'];
-      $('admin-subscribers').innerHTML = selected.length ? `<div class="table-wrap"><table class="subscriber-table"><caption class="visually-hidden">Suscripciones del equipo</caption><thead><tr>${headings.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${selected.map((row,index)=>`<tr><td data-label="Suscriptor"><strong>${UI.escape(row.email)}</strong></td><td data-label="Ámbito">${UI.escape(row.scopeLabel)}</td><td data-label="Estado"><span class="status-pill" data-state="${row.active?'positive':''}">${row.active?'Activa':'Desactivada'}</span></td><td data-label="Último envío">${UI.escape(lastDelivery(row))}</td><td data-label="Acciones"><div class="actions"><button type="button" class="button" data-action="edit" data-index="${index}">Editar</button>${row.active?`<button type="button" class="button" data-action="delete" data-index="${index}">Dar de baja</button>`:''}</div></td></tr>`).join('')}</tbody></table></div>` : UI.empty('Sin suscripciones','No hay suscripciones que coincidan con los filtros.');
+      $('admin-subscribers').innerHTML = selected.length ? `<div class="table-wrap"><table class="subscriber-table"><caption class="visually-hidden">Suscripciones del equipo</caption><thead><tr>${headings.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${selected.map((row,index)=>`<tr><td data-label="Suscriptor"><strong>${UI.escape(row.email)}</strong></td><td data-label="Ámbito">${UI.escape(row.scopeLabel)}${byScope.has(row.scopeKey) ? '' : '<small class="muted"> · Sin informe activo</small>'}</td><td data-label="Estado"><span class="status-pill" data-state="${row.active?'positive':''}">${row.active?'Activa':'Desactivada'}</span></td><td data-label="Último envío">${UI.escape(lastDelivery(row))}</td><td data-label="Acciones"><div class="actions"><button type="button" class="button" data-action="edit" data-index="${index}" ${byScope.has(row.scopeKey)?'':'disabled'}>Editar</button>${row.active && byScope.has(row.scopeKey)?`<button type="button" class="button" data-action="delete" data-index="${index}">Dar de baja</button>`:''}</div></td></tr>`).join('')}</tbody></table></div>` : UI.empty('Sin suscripciones','No hay suscripciones que coincidan con los filtros.');
       $('admin-subscribers').onclick = async event => {
         const button = event.target.closest('[data-action]'); if (!button) return;
-        const row = selected[Number(button.dataset.index)]; if (!row) return;
+        const row = selected[Number(button.dataset.index)]; if (!row || !byScope.has(row.scopeKey)) return;
         if (button.dataset.action === 'edit') { openEditor(row); return; }
         if (!window.confirm(`¿Dar de baja a ${row.email} en ${row.scopeLabel}?`)) return;
         button.disabled = true;
@@ -1501,10 +1528,10 @@ const App = (() => {
     const epoch = state.navigationEpoch;
     const tabs = [
       ['health','Panel de control'], ['usage','Adopción'], ['usage-analysis','Analítica'],
-      ['subscribers','Suscripciones'], ['business','Configuración de negocio'], ['logs','Logs'], ['ingest','Ingesta']
+      ['subscribers','Suscripciones'], ['business','Configuración de negocio'], ['logs','Logs']
     ];
-    const activeTab = tabs.some(tab => tab[0] === state.settingsTab) &&
-      !(state.settingsTab === 'ingest' && window.RadarResponsive.isCompact()) ? state.settingsTab : 'health';
+    const activeTab = tabs.some(tab => tab[0] === state.settingsTab) ? state.settingsTab : 'health';
+    if (window.RadarResponsive.isCompact() && state.businessCatalog === 'ingest') state.businessCatalog = 'storage';
     state.settingsTab = activeTab;
     if (['health','business'].includes(activeTab) && !state.adminConsole) state.adminConsole = await RPC.call('getAdminConsole');
     if (['usage','usage-analysis'].includes(activeTab) && !state.usageAnalytics) {
@@ -1513,9 +1540,7 @@ const App = (() => {
     if (epoch !== state.navigationEpoch || state.route !== 'settings') return;
     let body = '';
     const consoleData = state.adminConsole || {};
-    if (activeTab === 'ingest') {
-      body = '<div id="settingsImport" class="desktop-only"></div>';
-    } else if (activeTab === 'health') {
+    if (activeTab === 'health') {
       const health = consoleData.health || {};
       body = `<section class="page-stack"><div class="overview-kpi-grid">${[
         {label:'Estado',value:health.status,hint:health.accessPolicy},
@@ -1526,7 +1551,9 @@ const App = (() => {
         {label:"Analítica",value:UI.formatNumber(health.analyticsUsers),hint:UI.formatNumber(health.analyticsEvents)+" eventos"}
       ].map(UI.kpi).join('')}</div><section class="panel page-stack"><h3>Versiones y accesos</h3><p><strong>WebApp ${UI.escape(health.appVersion || state.bootstrap.app.version || '—')}</strong> · contrato ${UI.escape(health.contractVersion || state.bootstrap.app.contractVersion)}</p><p>Generado: ${UI.escape(UI.formatDate(health.generatedAt))}</p>${health.applicationUrl?`<a href="${UI.escape(health.applicationUrl)}" target="_blank" rel="noopener">Abrir aplicación ↗</a>`:''}</section></section>`;
     } else if (activeTab === 'business') {
-      if (state.businessCatalog === 'storage') {
+      if (state.businessCatalog === 'ingest') {
+        body = '<div id="settingsImport" class="desktop-only"></div>';
+      } else if (state.businessCatalog === 'storage') {
       const folder = consoleData.reportDriveFolder || null;
       body = `<section class="page-stack">
         <section class="panel page-stack">
@@ -1556,11 +1583,11 @@ const App = (() => {
         <button id="resetSummaryCharts" class="secondary-button" type="button">Restaurar gráficos por defecto</button></div>
       </section>`;
       }
-      body = `<section id="admin-panel-business" class="admin-tab-panel panel" role="tabpanel" aria-labelledby="admin-tab-business"><div class="panel-header"><div><p class="eyebrow">Administración</p><h3>Configuración de negocio</h3></div><button id="admin-business-reload" class="button" type="button">Descartar y recargar</button></div><div class="panel-body"><label class="select-field">Catálogo <select class="select-control" id="admin-business-section"><option value="storage" ${state.businessCatalog==='storage'?'selected':''}>Almacenamiento y Archivos</option><option value="summary" ${state.businessCatalog==='summary'?'selected':''}>Gráficos de Resumen</option></select></label></div><div id="admin-business-results" class="panel-body">${body}</div></section>`;
+      body = `<section id="admin-panel-business" class="admin-tab-panel panel" role="tabpanel" aria-labelledby="admin-tab-business"><div class="panel-header"><div><p class="eyebrow">Administración</p><h3>Configuración de negocio</h3></div><button id="admin-business-reload" class="button" type="button">Descartar y recargar</button></div><div class="panel-body"><label class="select-field">Catálogo <select class="select-control" id="admin-business-section"><option value="storage" ${state.businessCatalog==='storage'?'selected':''}>Almacenamiento y Archivos</option><option value="summary" ${state.businessCatalog==='summary'?'selected':''}>Gráficos de Resumen</option>${!window.RadarResponsive.isCompact()?`<option value="ingest" ${state.businessCatalog==='ingest'?'selected':''}>Ingesta</option>`:''}</select></label></div><div id="admin-business-results" class="panel-body">${body}</div></section>`;
     } else if (activeTab === 'subscribers') {
       const newsletter = state.newsletterSettings || await loadNewsletterSettings();
       if (epoch !== state.navigationEpoch || state.route !== 'settings') return;
-      const scopeOptions = (newsletter.reports || []).map(report => `<option value="${UI.escape(report.scopeKey)}">${UI.escape(report.label)}</option>`).join('');
+      const scopeOptions = (newsletter.scopeCatalog || newsletter.reports || []).map(scope => `<option value="${UI.escape(scope.scopeKey)}">${UI.escape(scope.label)}${scope.reportAvailable === false ? ' · Sin informe activo' : ''}</option>`).join('');
       body = `<section id="admin-panel-subscribers" class="admin-tab-panel panel" role="tabpanel" aria-labelledby="admin-tab-subscribers">
         <div class="panel newsletter-delivery"><p class="eyebrow">Identidad y entrega</p><h3 id="newsletter-sender">${UI.escape(newsletter.sender.effective || newsletter.sender.requested)}</h3>
           <div class="delivery-checks"><article class="delivery-check"><strong>Remitente</strong><span>${newsletter.sender.ready?'Verificado':'Pendiente de verificación'}</span></article><article class="delivery-check"><strong>Canal de entrega</strong><span>${UI.escape(newsletter.sender.mode)}</span></article><article class="delivery-check"><strong>Informes disponibles</strong><span>${UI.formatNumber((newsletter.reports || []).length)}</span></article></div>
@@ -1636,7 +1663,7 @@ const App = (() => {
             <label class="field"><span>Periodo</span><select id="analyticsDays">${[7, 30, 90, 180, 365].map(days =>
               `<option value="${days}" ${days === state.analyticsDays ? 'selected' : ''}>${days} días</option>`
             ).join('')}</select></label>
-            <button id="downloadAnalytics" class="secondary-button" type="button">Actualizar y descargar JSON para Codex</button>
+            <button id="downloadAnalytics" class="secondary-button" type="button">Actualizar y descargar JSON de telemetría</button>
           </section>
           <div class="overview-kpi-grid">${[
             {label:'Eventos',value:UI.formatNumber(report.summary.events),hint:'Eventos registrados'},
@@ -1647,7 +1674,7 @@ const App = (() => {
           <section class="analytics-freshness admin-telemetry-only ${analyticsWarning ? 'analytics-freshness-warning' : ''}">
             <strong>Datos consultados ${UI.escape(UI.formatDate(report.export.generatedAt))}</strong>
             <span>Último evento: ${report.export.dataAsOf ? UI.escape(UI.formatDate(report.export.dataAsOf)) : 'sin eventos'} · ${UI.formatNumber(report.export.includedRows)} de ${UI.formatNumber(report.export.matchingRows)} filas incluidas en el detalle.</span>
-            ${report.quality.rowsTruncated ? '<small>El resumen es completo para el periodo, pero el detalle está truncado. Codex debe usar summary para totales.</small>' : ''}
+            ${report.quality.rowsTruncated ? '<small>El resumen es completo para el periodo, pero el detalle está truncado. Usa summary para los totales.</small>' : ''}
             ${report.quality.sourceAtRetentionLimit ? '<small>La fuente alcanzó su límite de retención: los totales anteriores conservados podrían no cubrir todo el periodo solicitado.</small>' : ''}
             ${report.quality.invalidTimestampRows || report.quality.futureTimestampRowsExcluded ? `<small>Se excluyeron ${UI.formatNumber(report.quality.invalidTimestampRows)} fechas inválidas y ${UI.formatNumber(report.quality.futureTimestampRowsExcluded)} fechas futuras.</small>` : ''}
             ${report.quality.unversionedEvents ? `<small>${UI.formatNumber(report.quality.unversionedEvents)} eventos históricos no declaran versión. No deben atribuirse automáticamente al código actual.</small>` : ''}
@@ -1656,9 +1683,8 @@ const App = (() => {
         </section>`;
       }
     }
-    view().innerHTML = `<section class="admin-content page-stack"><div class="admin-tabs" role="tablist" aria-label="Secciones de Administración" aria-orientation="horizontal">${tabs.map(tab=>`<button id="admin-tab-${tab[0]}" class="admin-tab settings-tab ${tab[0]==='ingest'?'desktop-only':''} ${tab[0]===activeTab?'active':''}" data-settings-tab="${tab[0]}" role="tab" aria-selected="${tab[0]===activeTab}" type="button">${tab[1]}</button>`).join('')}</div>${body}</section>`;
+    view().innerHTML = `<section class="admin-content page-stack"><div class="admin-tabs" role="tablist" aria-label="Secciones de Administración" aria-orientation="horizontal">${tabs.map(tab=>`<button id="admin-tab-${tab[0]}" class="admin-tab settings-tab ${tab[0]===activeTab?'active':''}" data-settings-tab="${tab[0]}" role="tab" aria-selected="${tab[0]===activeTab}" type="button">${tab[1]}</button>`).join('')}</div>${body}</section>`;
     bindAdminTabs();
-    if (activeTab === 'ingest') { await renderImport(); return; }
     if (activeTab === 'usage') bindAdoption(state.usageAnalytics);
     if (activeTab === 'usage-analysis') renderAdminUsage(state.usageAnalytics);
     if (activeTab === 'subscribers') bindSubscriptions(state.newsletterSettings);
@@ -1681,11 +1707,14 @@ const App = (() => {
       };
     }
     if ($('admin-business-section')) $('admin-business-section').onchange = async event => {
-      state.businessCatalog = event.target.value; await renderSettings();
+      state.businessCatalog = event.target.value;
+      state.navigationEpoch += 1;
+      await renderSettings();
     };
     if ($('admin-business-reload')) $('admin-business-reload').onclick = async () => {
       state.adminConsole=null; await renderSettings();
     };
+    if (activeTab === 'business' && state.businessCatalog === 'ingest') { await renderImport(); return; }
     labelResponsiveTables(view());
     if ($('revalidateNewsletterSenderSettings')) {
       $('revalidateNewsletterSenderSettings').addEventListener('click', () =>
@@ -1926,10 +1955,8 @@ const App = (() => {
 
       state.lastPeriodReport = null;
       const local = readLocalPreferences();
-      const validScopeKeys = new Set((bootstrap.scopes || []).map(scope => scope.scopeKey));
-      state.scopeKey = isAdmin() && validScopeKeys.has(local.scopeKey)
-        ? local.scopeKey
-        : initial.scopeKey || (bootstrap.scopes[0] && bootstrap.scopes[0].scopeKey) || '';
+      const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+      state.scopeKey = initialScopeKey(bootstrap, isShared(), languages, Intl.DateTimeFormat().resolvedOptions().timeZone);
       state.route = 'dashboard';
       state.panel = 'overview';
       state.page = 1;
@@ -2020,11 +2047,11 @@ const App = (() => {
 
   function bindShell() {
     window.RadarResponsive.subscribe(() => {
-      if (!state.bootstrap || !window.RadarResponsive.isCompact()) return;
-      if (state.route === 'dashboard' && ['issues','kanban','notes'].includes(state.panel)) {
+      if (!state.bootstrap) return;
+      if (window.RadarResponsive.isCompact() && state.route === 'dashboard' && ['issues','kanban','notes'].includes(state.panel)) {
         openPanel('overview').catch(error => UI.message(error.message, 'error'));
-      } else if (state.route === 'settings' && state.settingsTab === 'ingest') {
-        state.settingsTab = 'health';
+      } else if (state.route === 'settings' && state.settingsTab === 'business') {
+        if (window.RadarResponsive.isCompact() && state.businessCatalog === 'ingest') state.businessCatalog = 'storage';
         state.navigationEpoch += 1;
         renderSettings().catch(error => UI.message(error.message, 'error'));
       }
@@ -2064,8 +2091,7 @@ const App = (() => {
       if (!button || button.disabled || isShared() || button.dataset.country === currentScope()?.country) return;
       const epoch = ++state.navigationEpoch;
       const scopes = countryScopes(button.dataset.country);
-      const preferred = scopes.find(scope => scope.scopeMode === currentScope()?.scopeMode);
-      state.scopeKey = (preferred || aggregateScope(scopes) || scopes[0] || {}).scopeKey || '';
+      state.scopeKey = (aggregateScope(scopes) || scopes[0] || {}).scopeKey || '';
       state.page = 1;
       await refreshScopeSelection(epoch);
     });

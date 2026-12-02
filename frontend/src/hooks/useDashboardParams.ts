@@ -44,7 +44,7 @@ export function useDashboardParams(defaultPanel = "overview") {
     panel: searchParams.get("panel") ?? defaultPanel,
     country: searchParams.get("country") ?? "",
     sourceId: searchParams.get("sourceId") ?? "",
-    scopeMode: searchParams.get("scopeMode") ?? "source",
+    scopeMode: searchParams.get("scopeMode") ?? "country",
     contactCenter: searchParams.get("contactCenter") === "BEI" ? "BEI" : "PYME",
     status: splitValue(searchParams.get("status")),
     priority: splitValue(searchParams.get("priority")),

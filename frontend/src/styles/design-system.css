@@ -608,6 +608,7 @@ button.focus-card:hover{border-color:var(--focus-accent);box-shadow:var(--shadow
 .activity-column{display:grid;grid-template-rows:var(--line-s) calc(4 * var(--space-5)) var(--line-s) var(--line-s);gap:var(--space-1);align-items:end;text-align:center;scroll-snap-align:start;font-size:var(--text-s);color:var(--color-primary-text-secondary)}
 .activity-bars{height:100%;display:flex;align-items:end;gap:var(--stroke)}
 .activity-bars i{background:var(--chart-series-1);width:100%;border-radius:var(--radius-component) var(--radius-component) 0 0}
+.activity-month-alternate .activity-bars i{background:var(--chart-series-2)}
 .activity-month{display:block;width:calc(var(--days) * (var(--day-width) + var(--space-1)) - var(--space-1));text-align:left;border-top:var(--stroke) solid var(--color-primary-border);white-space:nowrap}
 #admin-panel-business,#admin-panel-logs,#admin-business-results,#admin-log-metrics{min-width:0;max-width:100%}
 #admin-panel-business .record-toolbar,#admin-panel-logs .record-toolbar{flex-wrap:wrap}

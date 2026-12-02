@@ -1,6 +1,6 @@
 # Optimización local basada en telemetría — 23 de septiembre de 2026
 
-Origen: `radar_telemetria_codex_20260922_235755.json`. Base de código: `ade2dfd`.
+Origen: exportación JSON de telemetría del 22/09/2026 a las 23:57:55. Base de código: `ade2dfd`.
 
 ## Hallazgos
 
