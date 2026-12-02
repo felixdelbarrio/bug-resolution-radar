@@ -41,35 +41,28 @@ const ContactCenterPymePage = lazy(() =>
   }))
 );
 
-type SettingsTabId =
-  | "taxonomies"
-  | "preferences"
-  | "business"
-  | "jira"
-  | "helix"
-  | "rollups"
-  | "contact-center-pyme"
-  | "cache"
-  | "telemetry"
-  | "ingest";
-
-type SourceDraftRow = WorkspaceSource & {
-  draftKey: string;
-  markedForDeletion?: boolean;
-};
-
-const settingsTabs: Array<{ id: SettingsTabId; label: string }> = [
+const businessCatalogs = [
   { id: "preferences", label: "Preferencias" },
-  { id: "business", label: "Configuración de negocio" },
   { id: "jira", label: "Jira" },
   { id: "helix", label: "Helix" },
   { id: "rollups", label: "Agregador" },
   { id: "taxonomies", label: "Taxonomías" },
   { id: "contact-center-pyme", label: "Contact Center PYME" },
-  { id: "cache", label: "Cache" },
-  { id: "telemetry", label: "Analítica" },
-  { id: "ingest", label: "Ingesta" }
-];
+  { id: "ingest", label: "Ingesta" },
+  { id: "storage", label: "Almacenamiento y Archivos" },
+  { id: "summary", label: "Gráficos de Resumen" }
+] as const;
+
+const settingsTabs = [
+  { id: "business", label: "Configuración de negocio" },
+  { id: "logs", label: "Logs" },
+  { id: "cache", label: "Cache" }
+] as const;
+
+type SourceDraftRow = WorkspaceSource & {
+  draftKey: string;
+  markedForDeletion?: boolean;
+};
 
 const trendChartCatalog = [
   ["timeseries", "Evolución (últimos 90 días)"],
@@ -405,10 +398,14 @@ export function SettingsPage() {
   const { dashboardState } = useOutletContext<ShellContextValue>();
   const queryClient = useQueryClient();
   const compact = useSyncExternalStore(window.RadarResponsive.subscribe, window.RadarResponsive.isCompact);
-  const availableTabs = settingsTabs.filter((tab) => tab.id !== "ingest" || !compact);
-  const activeTab = availableTabs.some((tab) => tab.id === dashboardState.params.settingsTab)
-    ? (dashboardState.params.settingsTab as SettingsTabId)
-    : "preferences";
+  // Keep the existing URL parameter as the single source of truth for the selected catalog.
+  const availableCatalogs = businessCatalogs.filter((catalog) => catalog.id !== "ingest" || !compact);
+  const selected = dashboardState.params.settingsTab;
+  const activeTab = selected === "cache" || selected === "telemetry" ||
+    availableCatalogs.some((catalog) => catalog.id === selected)
+    ? selected
+    : selected === "business" ? "storage" : "preferences";
+  const activeSection = activeTab === "telemetry" ? "logs" : activeTab === "cache" ? "cache" : "business";
   useEffect(() => {
     if (compact && dashboardState.params.settingsTab === "ingest") {
       dashboardState.update({ settingsTab: "preferences" });
@@ -428,9 +425,8 @@ export function SettingsPage() {
   const downloadTarget = useQuery({
     queryKey: ["download-target"],
     queryFn: () => fetchJson<DownloadTargetPayload>("/api/downloads/target"),
-    enabled: activeTab === "business"
+    enabled: activeTab === "storage"
   });
-  const [businessCatalog, setBusinessCatalog] = useState<"storage" | "summary">("storage");
   const [telemetryDays, setTelemetryDays] = useState<number>(30);
   const telemetrySummary = useQuery({
     queryKey: ["telemetry-summary", telemetryDays],
@@ -515,7 +511,6 @@ export function SettingsPage() {
   const savedFavorites = parseCsv(
     asText(values.DASHBOARD_SUMMARY_CHARTS || values.TREND_SELECTED_CHARTS)
   );
-  const themeValue = asText(values.THEME || "light").toLowerCase() === "dark" ? "dark" : "light";
   const chartIds = trendChartCatalog.map(([id]) => id);
   const favorites = [
     savedFavorites[0] ?? chartIds[0],
@@ -604,7 +599,6 @@ export function SettingsPage() {
       ...savedPayload,
       values: {
         ...savedPayload.values,
-        THEME: themeValue,
         ANALYSIS_LOOKBACK_MONTHS: Number.parseInt(asText(values.ANALYSIS_LOOKBACK_MONTHS), 10) || 12,
         QUINCENA_LAST_FINISHED_ONLY: normalizeBool(values.QUINCENA_LAST_FINISHED_ONLY)
           ? "true"
@@ -626,7 +620,7 @@ export function SettingsPage() {
 
   const saveBusiness = async () => {
     const summaryCsv = favorites.join(",");
-    const patch: SettingsPayload["values"] = businessCatalog === "storage"
+    const patch: SettingsPayload["values"] = activeTab === "storage"
       ? { REPORT_PPT_DOWNLOAD_DIR: configuredDownloadDir }
       : { DASHBOARD_SUMMARY_CHARTS: summaryCsv, TREND_SELECTED_CHARTS: summaryCsv };
     const saved = await saveSettings.mutateAsync({
@@ -854,14 +848,19 @@ export function SettingsPage() {
           </div>
         </div>
         <nav className="admin-tabs" aria-label="Secciones de Administración" role="tablist">
-          {availableTabs.map((tab) => (
+          {settingsTabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
-              className={cn("admin-tab", tab.id === "ingest" && "desktop-only", activeTab === tab.id && "active")}
+              id={`admin-tab-${tab.id}`}
+              className={cn("admin-tab", activeSection === tab.id && "active")}
               role="tab"
-              aria-selected={activeTab === tab.id}
-              onClick={() => dashboardState.update({ settingsTab: tab.id })}
+              aria-selected={activeSection === tab.id}
+              aria-controls={`admin-panel-${tab.id}`}
+              onClick={() => dashboardState.update({
+                settingsTab: tab.id === "business" ? (activeSection === "business" ? activeTab : "preferences")
+                  : tab.id === "logs" ? "telemetry" : "cache"
+              })}
             >
               {tab.label}
             </button>
@@ -869,6 +868,33 @@ export function SettingsPage() {
         </nav>
         {flashMessage ? <p className="inline-caption">{flashMessage}</p> : null}
       </section>
+
+      <section id={`admin-panel-${activeSection}`} className="admin-tab-panel page-stack" role="tabpanel" aria-labelledby={`admin-tab-${activeSection}`}>
+      {activeSection === "business" ? (
+        <section className="admin-content panel">
+          <div className="panel-header"><div><h3>Configuración de negocio</h3></div></div>
+          <div className="panel-body">
+            <label className="select-field">Catálogo
+              <select id="admin-business-section" className="select-control" value={activeTab} onChange={(event) => dashboardState.update({ settingsTab: event.target.value })}>
+                {availableCatalogs.map((catalog) => <option key={catalog.id} value={catalog.id}>{catalog.label}</option>)}
+              </select>
+            </label>
+          </div>
+        </section>
+      ) : null}
+
+      {activeSection === "logs" ? (
+        <section className="admin-content panel">
+          <div className="panel-header"><div><h3>Logs</h3></div></div>
+          <div className="panel-body">
+            <label className="select-field">Registro
+              <select id="admin-log-section" className="select-control" defaultValue="telemetry">
+                <option value="telemetry">Telemetría</option>
+              </select>
+            </label>
+          </div>
+        </section>
+      ) : null}
 
       {activeTab === "ingest" ? (
         <Suspense fallback={<section className="panel empty-panel">Cargando ingesta...</section>}>
@@ -885,32 +911,6 @@ export function SettingsPage() {
       {activeTab === "preferences" ? (
         <section className="page-stack">
           <section className="settings-grid-stack">
-            <article className="panel-card page-stack">
-              <h3>Ambiente de trabajo</h3>
-              <div className="toggle-group">
-                <button
-                  type="button"
-                  className={cn(
-                    "toggle-pill",
-                    themeValue === "light" && "toggle-pill-active"
-                  )}
-                  onClick={() => setValue("THEME", "light")}
-                >
-                  Claro
-                </button>
-                <button
-                  type="button"
-                  className={cn(
-                    "toggle-pill",
-                    themeValue === "dark" && "toggle-pill-active"
-                  )}
-                  onClick={() => setValue("THEME", "dark")}
-                >
-                  Oscuro
-                </button>
-              </div>
-            </article>
-
             <article className="panel-card page-stack">
               <h3>Profundidad del análisis</h3>
               <label className="field">
@@ -1042,11 +1042,9 @@ export function SettingsPage() {
         </section>
       ) : null}
 
-      {activeTab === "business" ? (
-        <section className="admin-content admin-tab-panel panel page-stack" aria-label="Configuración de negocio">
-          <div className="panel-header"><div><p className="section-kicker">Administración</p><h3>Configuración de negocio</h3></div></div>
-          <div className="panel-body"><label className="select-field">Catálogo <select className="select-control" value={businessCatalog} onChange={(event) => setBusinessCatalog(event.target.value as "storage" | "summary")}><option value="storage">Almacenamiento y Archivos</option><option value="summary">Gráficos de Resumen</option></select></label></div>
-          {businessCatalog === "storage" ? (
+      {activeTab === "storage" || activeTab === "summary" ? (
+        <section className="admin-content panel page-stack" id="admin-business-results">
+          {activeTab === "storage" ? (
           <section className="panel-card page-stack">
             <h3>Descargas de informes</h3>
             {!configuredDownloadDir &&
@@ -1442,7 +1440,7 @@ export function SettingsPage() {
               <div>
                 <h3>Diagnóstico de rendimiento</h3>
                 <p>
-                  Métricas locales de tiempos y errores del backend y del navegador durante los
+                  Métricas locales de tiempos y errores del backend y del navegador durante
                   el periodo seleccionado.
                 </p>
               </div>
@@ -1534,7 +1532,7 @@ export function SettingsPage() {
           </section>
         </section>
       ) : null}
-
+      </section>
     </section>
   );
 }

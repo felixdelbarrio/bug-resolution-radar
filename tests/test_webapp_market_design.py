@@ -6,10 +6,12 @@ No deployment, Google API access or production data is required.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 
@@ -342,6 +344,99 @@ def test_transversal_admin_sections(browser, html):
             page.set_viewport_size({"width": 390, "height": 844})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), tab
             page.set_viewport_size({"width": 1366, "height": 900})
+        assert not errors, errors
+    finally:
+        page.close()
+
+
+def test_logs_history_filters_and_diagnostic_export(browser, html):
+    audit = [
+        {
+            "createdAt": f"2026-07-{day:02d}T12:00:00Z",
+            "mode": "test" if day == 23 else "send",
+            "status": "sent",
+            "recipientCount": 2,
+            "subject": f"Informe de prueba {day:02d}",
+            "bodyText": f"Detalle de prueba {day:02d} " + "x" * 400,
+            "slidesUrl": "https://docs.google.com/presentation/d/local/edit",
+            "scopeKey": "espana::jira:espana:core",
+            "recipients": ["reader@example.test"],
+        }
+        for day in range(1, 24)
+    ]
+    populated = html.replace("audit: []", "audit: " + json.dumps(audit), 1)
+    assert populated != html
+    page, errors = start(browser, populated)
+    try:
+        page.locator("#admin-nav").click()
+        health = page.locator('[data-settings-tab="health"]')
+        playwright.expect(health).to_have_text("Panel de control")
+        tabs = page.locator(".admin-tabs button").all_text_contents()
+        assert tabs.index("Logs") == tabs.index("Configuración de negocio") + 1
+        page.locator('[data-settings-tab="subscribers"]').click()
+        playwright.expect(page.locator("#admin-subscribers")).to_be_visible()
+        assert page.get_by_role("heading", name="Histórico de envíos").count() == 0
+        page.locator('[data-settings-tab="usage-analysis"]').click()
+        playwright.expect(page.locator("#admin-usage-kpis .metric-card").first).to_be_visible()
+        assert page.locator("#downloadAnalytics").count() == 0
+
+        page.locator('[data-settings-tab="logs"]').click()
+        selector = page.locator("#admin-log-section")
+        playwright.expect(selector).to_have_value("history")
+        history = page.locator("#admin-log-history")
+        playwright.expect(history.locator("details")).to_have_count(20)
+        metrics = page.locator("#admin-log-metrics .metric strong")
+        playwright.expect(metrics.first).to_have_text("23")
+        page.locator("#admin-log-pagination").get_by_role("button", name="Siguiente").click()
+        playwright.expect(history.locator("details")).to_have_count(3)
+        page.locator("#admin-log-pagination").get_by_role("button", name="Anterior").click()
+        playwright.expect(history.locator("details")).to_have_count(20)
+
+        page.locator("#admin-log-filters [data-open]").click()
+        dialog = page.locator("#admin-log-filters-dialog")
+        dialog.get_by_label("Buscar", exact=True).fill("Informe de prueba 23")
+        dialog.get_by_label("Desde", exact=True).fill("2026-07-20")
+        dialog.get_by_label("Hasta", exact=True).fill("2026-07-23")
+        dialog.get_by_role("button", name="Aplicar filtros").click()
+        playwright.expect(history.locator("details")).to_have_count(1)
+        history.locator("summary").click()
+        playwright.expect(history.locator(".audit-body")).to_contain_text("Detalle de prueba 23")
+        playwright.expect(history.get_by_role("link", name="Abrir presentación")).to_be_visible()
+        with page.expect_download() as downloaded:
+            page.locator("#admin-log-export").click()
+        workbook = downloaded.value
+        assert workbook.suggested_filename.endswith("Histórico de envíos.xlsx")
+        with ZipFile(workbook.path()) as archive:
+            sheet = archive.read("xl/worksheets/sheet1.xml").decode()
+        assert "Informe de prueba 23" in sheet
+        assert "Informe de prueba 22" not in sheet
+        for width in (320, 390, 768, 1366):
+            page.set_viewport_size({"width": width, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+
+        selector.select_option("telemetry")
+        playwright.expect(page.locator("#downloadAnalytics")).to_be_visible()
+        assert page.locator("#admin-log-history").count() == 0
+        assert page.locator("#admin-log-filters").count() == 0
+        playwright.expect(page.locator("[data-admin-log=telemetry] .metric-card")).to_have_count(4)
+        page.locator("#analyticsDays").select_option("7")
+        playwright.expect(page.locator("#analyticsDays")).to_have_value("7")
+        with page.expect_download() as downloaded:
+            page.locator("#downloadAnalytics").click()
+        diagnostic = downloaded.value
+        assert diagnostic.suggested_filename.endswith(".json")
+        report = json.loads(diagnostic.path().read_text(encoding="utf-8"))
+        assert report["export"]["captureMode"] == "export"
+        assert report["filters"]["days"] == 7
+        assert report["schemaVersion"] == "2.2"
+        assert "integrity" in report
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.locator("#themeToggle").click()
+        playwright.expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+        playwright.expect(page.locator("#admin-log-section")).to_have_value("telemetry")
+        page.locator("#admin-log-section").select_option("history")
+        playwright.expect(history.locator("details")).to_have_count(1)
         assert not errors, errors
     finally:
         page.close()

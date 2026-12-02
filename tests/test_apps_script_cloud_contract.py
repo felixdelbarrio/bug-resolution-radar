@@ -909,7 +909,10 @@ def test_admin_console_covers_health_drive_newsletter_analytics_and_summary_char
     assert "sender.ready" in newsletter
     assert "context.newsletter.draft.subject" in newsletter
     for label in (
-        "Estado de la WebApp",
+        "Panel de control",
+        "Logs",
+        "Histórico de envíos",
+        "Telemetría",
         "Almacenamiento y Archivos",
         "Configuración de negocio",
         "Suscripciones",
