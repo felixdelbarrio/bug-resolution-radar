@@ -211,16 +211,22 @@ def test_aggregate_filter_excludes_origin_and_changes_only_on_apply(browser, htm
         playwright.expect(chips).to_contain_text("Vista: Agregada")
         playwright.expect(chips).not_to_contain_text("Origen:")
         playwright.expect(page.locator("#scopeDescription")).to_contain_text("Argentina · Agregado")
-        assert chips.get_by_role("button", name="Quitar filtro Vista").count() == 1
-        chips.get_by_role("button", name="Quitar filtro Vista").click()
+        assert chips.get_by_role("button", name="Quitar filtro Vista").count() == 0
+        page.locator("[data-open]").click()
+        mode.click()
+        page.get_by_role("option", name="Por origen", exact=True).click()
+        page.get_by_role("button", name="Aplicar filtros").click()
         playwright.expect(chips).to_contain_text("Origen: Argentina · Core")
+        chips.get_by_role("button", name="Quitar filtro Vista").click()
+        playwright.expect(chips).to_contain_text("Vista: Agregada")
+        playwright.expect(chips).not_to_contain_text("Origen:")
         page.locator('[data-country="España"]').click()
         playwright.expect(chips).to_contain_text("Vista: Agregada")
         playwright.expect(chips).not_to_contain_text("Origen:")
         assert chips.get_by_role("button", name="Quitar filtro Vista").count() == 0
         page.locator('[data-country="Argentina"]').click()
         playwright.expect(chips).to_contain_text("Vista: Agregada")
-        assert chips.get_by_role("button", name="Quitar filtro Vista").count() == 1
+        assert chips.get_by_role("button", name="Quitar filtro Vista").count() == 0
         assert not errors, errors
     finally:
         page.close()
@@ -234,15 +240,18 @@ def test_compact_navigation_tables_and_admin_ingest(browser, html):
     page, errors = start(browser, populated)
     try:
         page.locator("#admin-nav").click()
-        ingest = page.locator('[data-settings-tab="ingest"]')
-        playwright.expect(ingest).to_be_visible()
+        assert page.locator('[data-settings-tab="ingest"]').count() == 0
+        page.locator('[data-settings-tab="business"]').click()
+        catalogs = page.locator("#admin-business-section")
+        playwright.expect(catalogs.locator('option[value="ingest"]')).to_have_count(1)
         assert page.locator('[data-route="import"]').count() == 0
-        ingest.click()
+        catalogs.select_option("ingest")
         playwright.expect(page.locator("#transferImportForm")).to_be_visible()
         page.set_viewport_size({"width": 390, "height": 844})
-        playwright.expect(ingest).to_be_hidden()
+        playwright.expect(catalogs.locator('option[value="ingest"]')).to_have_count(0)
         playwright.expect(page.locator("#transferImportForm")).to_have_count(0)
-        assert "active" in page.locator('[data-settings-tab="health"]').get_attribute("class")
+        playwright.expect(catalogs).to_have_value("storage")
+        assert "active" in page.locator('[data-settings-tab="business"]').get_attribute("class")
         playwright.expect(page.locator("#admin-nav")).to_be_visible()
         assert page.locator(".main-nav button:visible").count() == 6
         for panel in ("issues", "kanban", "notes"):
@@ -311,7 +320,9 @@ def test_mobile_landscape_keeps_ingest_unavailable(browser, html):
         assert page.locator(".main-nav button:visible").count() == 6
         page.locator("#admin-nav").click()
         playwright.expect(page.locator('[data-settings-tab="health"]')).to_be_visible()
-        assert page.locator('[data-settings-tab="ingest"]').is_hidden()
+        assert page.locator('[data-settings-tab="ingest"]').count() == 0
+        page.locator('[data-settings-tab="business"]').click()
+        playwright.expect(page.locator('#admin-business-section option[value="ingest"]')).to_have_count(0)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     finally:
         context.close()
@@ -437,6 +448,86 @@ def test_logs_history_filters_and_diagnostic_export(browser, html):
         playwright.expect(page.locator("#admin-log-section")).to_have_value("telemetry")
         page.locator("#admin-log-section").select_option("history")
         playwright.expect(history.locator("details")).to_have_count(1)
+        assert not errors, errors
+    finally:
+        page.close()
+
+
+def test_browser_geography_theme_button_and_month_bands(browser, html):
+    populated = html.replace(
+        'dailyTrend: [{ date: "2026-07-28", users: 1, sessions: 1, events: 1, errors: 0 }]',
+        'dailyTrend: [{ date: "2026-07-30", users: 2 }, '
+        '{ date: "2026-07-31", users: 3 }, { date: "2026-08-01", users: 4 }]',
+    )
+    assert populated != html
+    context = browser.new_context(locale="es-AR", timezone_id="Europe/Madrid")
+    page = context.new_page()
+    try:
+        page.route("**/*", lambda route: route.abort())
+        page.set_content(populated, wait_until="domcontentloaded")
+        page.locator("body.auth-ready").wait_for(timeout=10000)
+        playwright.expect(page.locator('[data-country="Argentina"]')).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        playwright.expect(page.locator("#scopeDescription")).to_contain_text("Argentina · Agregado")
+        button = page.locator("#themeToggle")
+        playwright.expect(button).to_have_text("")
+        playwright.expect(button).to_have_attribute("aria-label", "Cambiar a tema oscuro")
+        page.locator("#admin-nav").click()
+        page.locator('[data-settings-tab="usage"]').click()
+        bars = page.locator("#admin-adoption-chart .activity-bars i")
+        playwright.expect(bars).to_have_count(3)
+        def colors():
+            return bars.evaluate_all(
+                "nodes => nodes.map(node => getComputedStyle(node).backgroundColor)"
+            )
+
+        light = colors()
+        assert light[0] == light[1] != light[2]
+        button.click()
+        playwright.expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+        playwright.expect(button).to_have_attribute("aria-label", "Cambiar a tema claro")
+        playwright.expect(button).to_have_text("")
+        dark = colors()
+        assert dark[0] == dark[1] != dark[2]
+    finally:
+        context.close()
+
+
+def test_subscription_catalog_preserves_unavailable_scope(browser, html):
+    catalog = [
+        {"scopeKey": "argentina::historico", "label": "Argentina", "reportAvailable": False}
+    ]
+    recipients = [
+        {
+            "recipientUid": "historical::test@bbva.com",
+            "scopeKey": "argentina::historico",
+            "scopeLabel": "Argentina",
+            "email": "test@bbva.com",
+            "active": True,
+        }
+    ]
+    populated = html.replace(
+        "recipients: [],\n      audit: []",
+        f"scopeCatalog: {json.dumps(catalog)}, recipients: {json.dumps(recipients)}, audit: []",
+        1,
+    )
+    assert populated != html
+    page, errors = start(browser, populated)
+    try:
+        page.locator("#admin-nav").click()
+        page.locator('[data-settings-tab="subscribers"]').click()
+        row = page.locator("#admin-subscribers tbody tr").filter(has_text="Argentina")
+        playwright.expect(row).to_contain_text("Sin informe activo")
+        playwright.expect(row.get_by_role("button", name="Editar")).to_be_disabled()
+        assert (
+            page.locator('#subscriber-filter-scope option[value="argentina::historico"]').count()
+            == 1
+        )
+        assert (
+            page.locator('#newsletter-test-report option[value="argentina::historico"]').count()
+            == 0
+        )
         assert not errors, errors
     finally:
         page.close()

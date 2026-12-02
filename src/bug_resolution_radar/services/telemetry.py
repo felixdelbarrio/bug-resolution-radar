@@ -1,4 +1,4 @@
-"""Bounded, local-only telemetry for performance diagnostics and Codex exports."""
+"""Bounded, local-only telemetry for performance diagnostics and JSON exports."""
 
 from __future__ import annotations
 

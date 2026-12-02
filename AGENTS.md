@@ -56,7 +56,7 @@ La autoridad de nombres, columnas, tipos y ciclo de vida debe estar centralizada
 
 Proyecto de producción: `https://script.google.com/u/0/home/projects/10F-SXHDsXPBMDBjoa3McGBKFVv9NttXe1kbbsDg21vRTzRBqLDGUU3G2/edit`.
 
-**Solo cuando haya cambios cloud que requieran despliegue**, usa el navegador integrado de Codex con sesión del usuario; no uses `clasp`, APIs alternativas de despliegue ni pegues credenciales. Si el navegador interno no está disponible, informa del bloqueo: no simules publicación. Si aparece SSO/MFA, detente y pide al usuario que se autentique directamente en el navegador; continúa después de confirmar sesión. No solicites contraseñas ni códigos por chat.
+**Solo cuando haya cambios cloud que requieran despliegue**, usa el navegador integrado con sesión del usuario; no uses `clasp`, APIs alternativas de despliegue ni pegues credenciales. Si el navegador interno no está disponible, informa del bloqueo: no simules publicación. Si aparece SSO/MFA, detente y pide al usuario que se autentique directamente en el navegador; continúa después de confirmar sesión. No solicites contraseñas ni códigos por chat.
 
 Secuencia obligatoria:
 

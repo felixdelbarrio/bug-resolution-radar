@@ -1,6 +1,6 @@
 /** Deterministic delivery of the exact newsletter authored by the desktop snapshot. */
-function _newsletterReports_() {
-  return _workspaceManifest_().scopes.flatMap(function (scope) {
+function _newsletterReports_(manifest) {
+  return (manifest || _workspaceManifest_()).scopes.flatMap(function (scope) {
     const snapshot = _snapshotRecordById_(scope.snapshotId, false);
     if (!snapshot || !_text_(snapshot.report_id)) return [];
     return _snapshotReportRecords_(snapshot).map(function (record) {
@@ -94,11 +94,9 @@ function _newsletterAuditPayload_() {
 }
 
 function _newsletterSettingsPayload_() {
-  const reports = _newsletterReports_();
-  const activeScopeKeys = new Set(reports.map(function (report) { return report.scopeKey; }));
-  const recipients = _readRecords_(RADAR.sheets.newsletterRecipients).filter(function (row) {
-    return activeScopeKeys.has(_text_(row.scope_key));
-  }).map(function (row) {
+  const manifest = _workspaceManifest_();
+  const reports = _newsletterReports_(manifest);
+  const recipients = _readRecords_(RADAR.sheets.newsletterRecipients).map(function (row) {
     return {
       recipientUid: _text_(row.recipient_uid),
       scopeKey: _text_(row.scope_key),
@@ -111,9 +109,29 @@ function _newsletterSettingsPayload_() {
     return left.scopeLabel.localeCompare(right.scopeLabel, 'es', { sensitivity: 'base' }) ||
       left.email.localeCompare(right.email);
   });
+  // Subscriptions are durable by scope, independent of the current report.
+  // Only actual current reports are eligible for a new subscription or delivery.
+  const scopeCatalog = new Map();
+  reports.forEach(function (report) {
+    scopeCatalog.set(report.scopeKey, { scopeKey: report.scopeKey, label: report.label, reportAvailable: true });
+  });
+  const covered = new Set(reports.map(function (report) { return report.baseScopeKey; }));
+  manifest.scopes.forEach(function (scope) {
+    if (!covered.has(scope.scopeKey)) scopeCatalog.set(scope.scopeKey, {
+      scopeKey: scope.scopeKey, label: scope.scopeLabel, reportAvailable: false
+    });
+  });
+  recipients.forEach(function (recipient) {
+    if (recipient.scopeKey && !scopeCatalog.has(recipient.scopeKey)) scopeCatalog.set(recipient.scopeKey, {
+      scopeKey: recipient.scopeKey, label: recipient.scopeLabel || recipient.scopeKey, reportAvailable: false
+    });
+  });
   return {
     sender: _newsletterSenderIdentity_(),
     reports: reports,
+    scopeCatalog: Array.from(scopeCatalog.values()).sort(function (left, right) {
+      return left.label.localeCompare(right.label, 'es', { sensitivity: 'base' });
+    }),
     recipients: recipients,
     audit: _newsletterAuditPayload_()
   };

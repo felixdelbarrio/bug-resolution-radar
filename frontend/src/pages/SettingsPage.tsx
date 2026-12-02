@@ -50,13 +50,13 @@ const businessCatalogs = [
   { id: "contact-center-pyme", label: "Contact Center PYME" },
   { id: "ingest", label: "Ingesta" },
   { id: "storage", label: "Almacenamiento y Archivos" },
-  { id: "summary", label: "Gráficos de Resumen" }
+  { id: "summary", label: "Gráficos de Resumen" },
+  { id: "cache", label: "Cache" }
 ] as const;
 
 const settingsTabs = [
   { id: "business", label: "Configuración de negocio" },
-  { id: "logs", label: "Logs" },
-  { id: "cache", label: "Cache" }
+  { id: "logs", label: "Logs" }
 ] as const;
 
 type SourceDraftRow = WorkspaceSource & {
@@ -401,11 +401,11 @@ export function SettingsPage() {
   // Keep the existing URL parameter as the single source of truth for the selected catalog.
   const availableCatalogs = businessCatalogs.filter((catalog) => catalog.id !== "ingest" || !compact);
   const selected = dashboardState.params.settingsTab;
-  const activeTab = selected === "cache" || selected === "telemetry" ||
+  const activeTab = selected === "telemetry" ||
     availableCatalogs.some((catalog) => catalog.id === selected)
     ? selected
     : selected === "business" ? "storage" : "preferences";
-  const activeSection = activeTab === "telemetry" ? "logs" : activeTab === "cache" ? "cache" : "business";
+  const activeSection = activeTab === "telemetry" ? "logs" : "business";
   useEffect(() => {
     if (compact && dashboardState.params.settingsTab === "ingest") {
       dashboardState.update({ settingsTab: "preferences" });
@@ -859,7 +859,7 @@ export function SettingsPage() {
               aria-controls={`admin-panel-${tab.id}`}
               onClick={() => dashboardState.update({
                 settingsTab: tab.id === "business" ? (activeSection === "business" ? activeTab : "preferences")
-                  : tab.id === "logs" ? "telemetry" : "cache"
+                  : "telemetry"
               })}
             >
               {tab.label}
@@ -1462,7 +1462,7 @@ export function SettingsPage() {
                   disabled={telemetryExportBusy}
                   onClick={() => void downloadTelemetryExport()}
                 >
-                  {telemetryExportBusy ? "Preparando..." : "Descargar para Codex"}
+                  {telemetryExportBusy ? "Preparando..." : "Descargar JSON de telemetría"}
                 </button>
               </div>
             </div>
