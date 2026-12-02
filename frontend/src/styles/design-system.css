@@ -565,6 +565,7 @@ button.focus-card:hover{border-color:var(--focus-accent);box-shadow:var(--shadow
 .delivery-check{padding:var(--space-2);border-radius:var(--radius-component);background:var(--color-primary-bg-surface);font-size:var(--text-s);line-height:var(--line-m)}
 .delivery-check strong{display:block;color:var(--color-primary-text-main);font-weight:500}
 .delivery-check span{color:var(--color-primary-text-secondary)}
+.delivery-history .audit-body{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;margin:var(--space-2)}
 .delivery-history{display:grid;gap:var(--space-1);padding-top:var(--space-2);border-top:var(--stroke) solid var(--color-primary-border);font-size:var(--text-s);line-height:var(--line-m)}
 .subscription-editor form,#newsletter-test-form{display:grid;gap:var(--space-3)}
 .subscription-editor h3{font:500 var(--text-l)/var(--line-l) var(--font-body);margin:0}
@@ -608,10 +609,10 @@ button.focus-card:hover{border-color:var(--focus-accent);box-shadow:var(--shadow
 .activity-bars{height:100%;display:flex;align-items:end;gap:var(--stroke)}
 .activity-bars i{background:var(--chart-series-1);width:100%;border-radius:var(--radius-component) var(--radius-component) 0 0}
 .activity-month{display:block;width:calc(var(--days) * (var(--day-width) + var(--space-1)) - var(--space-1));text-align:left;border-top:var(--stroke) solid var(--color-primary-border);white-space:nowrap}
-#admin-panel-business,#admin-business-results{min-width:0;max-width:100%}
-#admin-panel-business .record-toolbar{flex-wrap:wrap}
+#admin-panel-business,#admin-panel-logs,#admin-business-results,#admin-log-metrics{min-width:0;max-width:100%}
+#admin-panel-business .record-toolbar,#admin-panel-logs .record-toolbar{flex-wrap:wrap}
 @media(max-width:600px){
 .activity-chart{--day-width:var(--space-4)}
-#admin-panel-business .record-filters{grid-template-columns:minmax(0,1fr)}
-#admin-panel-business select{max-width:100%;min-width:0}
+#admin-panel-business .record-filters,#admin-panel-logs .record-filters{grid-template-columns:minmax(0,1fr)}
+#admin-panel-business select,#admin-panel-logs select,#admin-panel-logs input{max-width:100%;min-width:0}
 }

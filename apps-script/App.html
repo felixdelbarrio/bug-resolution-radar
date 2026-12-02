@@ -79,6 +79,7 @@ const App = (() => {
 
     settingsTab: 'health',
     businessCatalog: 'storage',
+    logRecord: 'history',
     usageAnalytics: null,
     adminConsole: null,
     analyticsReport: null,
@@ -1219,8 +1220,8 @@ const App = (() => {
           '</tr>').join("")+'</tbody></table></div>';
     }
 
-    function renderAdminPagination(id,count,page,onPage){
-      const target=$(id), pages=Math.max(1,Math.ceil(count/adminPageSize));
+    function renderAdminPagination(id,count,page,onPage,pageSize=adminPageSize){
+      const target=$(id), pages=Math.max(1,Math.ceil(count/pageSize));
       const current=Math.min(page,pages-1);
       target.innerHTML=pages>1?`<button class="button" type="button" data-step="-1" ${current?"":"disabled"}>Anterior</button>
         <span>${current+1} / ${pages}</span><button class="button" type="button" data-step="1" ${current+1<pages?"":"disabled"}>Siguiente</button>`:"";
@@ -1233,6 +1234,13 @@ const App = (() => {
       return current;
     }
 
+
+    function exportAdminRows(name,header,rows){
+      const file=window.RadarWorkbook.build([{name,filters:[],header,rows}]);
+      const url=URL.createObjectURL(file), link=document.createElement('a');
+      link.href=url;link.download='Bug Resolution Radar - '+name+'.xlsx';link.click();
+      window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
 
     function renderAdminActivity(target,days,label,primary,heading="Actividad diaria"){
       const root=$(target);
@@ -1336,6 +1344,10 @@ const App = (() => {
     const activate = async button => {
       state.navigationEpoch += 1;
       state.settingsTab = button.dataset.settingsTab;
+      if (state.settingsTab === 'logs') {
+        if (state.logRecord === 'history') state.newsletterSettings = null;
+        else state.analyticsReport = null;
+      }
       showRouteLoading('Cargando configuración…');
       trackEvent('settings_tab_selected', { tab: state.settingsTab });
       try { await renderSettings(); view().querySelector('[aria-selected="true"]')?.focus(); } catch (error) { UI.message(error.message, 'error'); view().innerHTML=UI.empty('No se pudo cargar la sección',error.message); }
@@ -1412,12 +1424,7 @@ const App = (() => {
       };
       const exportButton = $('admin-subscriber-export');
       exportButton.disabled = !filtered.length;
-      exportButton.onclick = () => {
-        const file = window.RadarWorkbook.build([{name:'Suscripciones',filters:[],header:headings.slice(0,-1),rows:filtered.map(row=>[row.email,row.scopeLabel,row.active?'Activa':'Desactivada',lastDelivery(row)])}]);
-        const url = URL.createObjectURL(file), link = document.createElement('a');
-        link.href=url; link.download='Bug Resolution Radar - Suscripciones.xlsx'; link.click();
-        window.setTimeout(()=>URL.revokeObjectURL(url),1000);
-      };
+      exportButton.onclick = () => exportAdminRows('Suscripciones',headings.slice(0,-1),filtered.map(row=>[row.email,row.scopeLabel,row.active?'Activa':'Desactivada',lastDelivery(row)]));
     }
     $('admin-add-subscriber').disabled = !reports.length;
     $('admin-add-subscriber').onclick = () => openEditor(null);
@@ -1449,6 +1456,42 @@ const App = (() => {
     filters.render(); render();
   }
 
+  const logPageSize = 20;
+  let logFilters = {query:'',start:'',end:''}, logPage = 0;
+
+  function bindAdminHistory(newsletter) {
+    const source = (newsletter.audit || []).slice().sort((left,right) =>
+      String(right.createdAt || '').localeCompare(String(left.createdAt || '')));
+    const defaults = {query:'',start:'',end:''};
+    const fields = item => [item.createdAt,item.mode,item.status,item.recipientCount,item.subject,item.bodyText,item.slidesUrl];
+    const filters = window.RadarFilters.create($('admin-log-filters'), {
+      applied: () => ({...logFilters}), initial: () => ({...defaults}), all: () => ({...defaults}),
+      commit: values => {logFilters = values; logPage = 0; render();}
+    });
+    function render() {
+      const query = logFilters.query.trim().toLocaleLowerCase();
+      const rows = source.filter(row => {
+        const record = fields(row), day = String(record[0] || '').slice(0,10);
+        return (!logFilters.start || day >= logFilters.start) && (!logFilters.end || day <= logFilters.end) &&
+          (!query || record.some(value => String(value ?? '').toLocaleLowerCase().includes(query)));
+      });
+      filters.render();
+      const dayCount = new Set(rows.map(row => String(row.createdAt || '').slice(0,10)).filter(Boolean)).size;
+      $('admin-log-metrics').innerHTML = [
+        {label:'Registros',value:UI.formatNumber(rows.length)},
+        {label:'Registros disponibles',value:UI.formatNumber(source.length)},
+        {label:'Días con actividad',value:UI.formatNumber(dayCount)},
+        {label:'Último registro',value:rows.length ? UI.formatDate(rows[0].createdAt) : '—'}
+      ].map(card=>`<article class="metric"><span>${UI.escape(card.label)}</span><strong>${UI.escape(card.value)}</strong></article>`).join('');
+      logPage = renderAdminPagination('admin-log-pagination',rows.length,logPage,page=>{logPage=page;render()},logPageSize);
+      $('admin-log-history').innerHTML = rows.slice(logPage*logPageSize,(logPage+1)*logPageSize).map(item=>`<details class="insight-detail-block"><summary>${UI.escape(UI.formatDate(item.createdAt))} · ${UI.escape(item.mode)} · ${UI.escape(item.status)} · ${UI.formatNumber(item.recipientCount)} destinatarios</summary><p><strong>${UI.escape(item.subject)}</strong></p><pre class="audit-body">${UI.escape(item.bodyText)}</pre>${item.slidesUrl?`<a href="${UI.escape(item.slidesUrl)}" target="_blank" rel="noopener noreferrer">Abrir presentación ↗</a>`:''}</details>`).join('') || '<p>Sin envíos registrados para esta selección.</p>';
+      const button = $('admin-log-export');
+      button.disabled = !rows.length;
+      button.onclick = () => exportAdminRows('Histórico de envíos',['Fecha','Tipo','Estado','Destinatarios','Asunto','Contenido','Presentación'],rows.map(fields));
+    }
+    render();
+  }
+
   async function renderSettings() {
     if (!isAdmin() || isShared()) {
       state.route = 'dashboard';
@@ -1457,8 +1500,8 @@ const App = (() => {
     }
     const epoch = state.navigationEpoch;
     const tabs = [
-      ['health','Estado de la WebApp'], ['usage','Adopción'], ['usage-analysis','Analítica'],
-      ['subscribers','Suscripciones'], ['business','Configuración de negocio'], ['ingest','Ingesta']
+      ['health','Panel de control'], ['usage','Adopción'], ['usage-analysis','Analítica'],
+      ['subscribers','Suscripciones'], ['business','Configuración de negocio'], ['logs','Logs'], ['ingest','Ingesta']
     ];
     const activeTab = tabs.some(tab => tab[0] === state.settingsTab) &&
       !(state.settingsTab === 'ingest' && window.RadarResponsive.isCompact()) ? state.settingsTab : 'health';
@@ -1523,7 +1566,6 @@ const App = (() => {
           <div class="delivery-checks"><article class="delivery-check"><strong>Remitente</strong><span>${newsletter.sender.ready?'Verificado':'Pendiente de verificación'}</span></article><article class="delivery-check"><strong>Canal de entrega</strong><span>${UI.escape(newsletter.sender.mode)}</span></article><article class="delivery-check"><strong>Informes disponibles</strong><span>${UI.formatNumber((newsletter.reports || []).length)}</span></article></div>
           ${newsletter.sender.ready?'':`<p class="small muted" role="status">${UI.escape(newsletter.sender.executor || 'El propietario de la WebApp')} debe verificar el buzón en «Enviar correo como».</p><button id="revalidateNewsletterSenderSettings" class="button" type="button">Revalidar buzón</button>`}
           <form id="newsletter-test-form"><h3>Prueba de comunicaciones</h3><div class="subscription-fields"><label>Informe<select id="newsletter-test-report" required></select></label></div><p class="small muted">La prueba se envía al administrador conectado. La entrega final permanece en Informes.</p><button type="submit" class="button">Enviar prueba</button></form><div id="newsletter-test-result" class="message" role="status" aria-live="polite" hidden></div>
-          <div class="delivery-history"><h3>Histórico de envíos</h3>${(newsletter.audit || []).map(item=>`<details class="insight-detail-block"><summary>${UI.escape(UI.formatDate(item.createdAt))} · ${UI.escape(item.mode)} · ${UI.escape(item.status)} · ${UI.formatNumber(item.recipientCount)} destinatarios</summary><p><strong>${UI.escape(item.subject)}</strong></p><pre class="audit-body">${UI.escape(item.bodyText)}</pre>${item.slidesUrl?`<a href="${UI.escape(item.slidesUrl)}" target="_blank" rel="noopener">Abrir presentación ↗</a>`:''}</details>`).join('') || '<p>Sin envíos registrados.</p>'}</div>
         </div>
         <div class="panel-header"><div><p class="eyebrow">Gestión de suscriptores</p><h3>Suscripciones del equipo</h3><p class="muted" id="admin-subscriber-results" aria-live="polite"></p></div><button id="admin-add-subscriber" class="button primary" type="button">Alta manual</button></div>
         <div id="admin-subscription-editor" class="panel subscription-editor" hidden><form id="recipientForm"><h3 id="admin-subscriber-title">Alta manual</h3><div class="subscription-fields"><label class="select-field">Correo corporativo<input id="admin-subscriber-email" class="select-control" type="email" required placeholder="nombre@bbva.com" autocomplete="off"></label><label class="select-field">Ámbito de la suscripción<select id="admin-subscriber-report" class="select-control" required></select></label><label class="admin-active-control"><span><strong>Newsletter activa</strong><small>Recibe el informe correspondiente al ámbito seleccionado.</small></span><input id="admin-newsletter-enabled" type="checkbox"><i aria-hidden="true"></i></label><div id="admin-subscriber-error" class="message error hidden" role="alert"></div></div><div class="actions"><button id="admin-subscriber-save" class="button primary" type="submit">Crear suscripción</button><button id="admin-subscriber-cancel" class="button" type="button">Cancelar</button></div></form></div>
@@ -1559,37 +1601,60 @@ const App = (() => {
             </section>
 
           </div>`;
-      if (!state.analyticsReport) {
-        state.analyticsReport = await RPC.call('getAnalyticsReport', {
+    } else if (activeTab === 'logs') {
+      const isHistory = state.logRecord === 'history';
+      body = `<section id="admin-panel-logs" data-admin-panel="logs" class="admin-tab-panel panel" role="tabpanel" aria-labelledby="admin-tab-logs">
+        <div class="panel-header"><div><h3>Logs</h3></div></div>
+        <div class="panel-body"><label class="select-field">Registro <select class="select-control" id="admin-log-section"><option value="history" ${isHistory?'selected':''}>Histórico de envíos</option><option value="telemetry" ${isHistory?'':'selected'}>Telemetría</option></select></label></div>
+        ${isHistory ? `<div class="radar-filters record-toolbar" id="admin-log-filters"><form class="record-filters" hidden>
+          <label>Buscar <input type="search" name="query"></label>
+          <label>Desde <input type="date" name="start"></label><label>Hasta <input type="date" name="end"></label>
+        </form><button id="admin-log-export" class="button" type="button" disabled>Exportar selección</button></div>
+        <div id="admin-log-metrics" class="metrics"></div><div id="admin-log-pagination" class="pagination"></div>` : ''}
+      </section>`;
+      if (isHistory) {
+        if (!state.newsletterSettings) await loadNewsletterSettings();
+        if (epoch !== state.navigationEpoch || state.route !== 'settings') return;
+        body += `<section class="panel" data-admin-log="history" role="region" aria-label="Histórico de envíos"><div class="panel-header"><div><h3>Histórico de envíos</h3><span>Auditoría de comunicaciones y pruebas</span></div><span class="panel-meta">Últimos 100</span></div><div id="admin-log-history" class="delivery-history"></div></section>`;
+      } else {
+        const report = state.analyticsReport || await RPC.call('getAnalyticsReport', {
           userEmail: state.analyticsUserEmail, days: state.analyticsDays, captureMode: 'preview'
         });
+        if (epoch !== state.navigationEpoch || state.route !== 'settings') return;
+        state.analyticsReport = report;
+        const analyticsWarning = report.quality.rowsTruncated ||
+          report.quality.sourceAtRetentionLimit ||
+          report.quality.invalidTimestampRows > 0 ||
+          report.quality.futureTimestampRowsExcluded > 0 ||
+          report.quality.unversionedEvents > 0;
+        body += `<section class="page-stack" data-admin-log="telemetry" role="region" aria-label="Telemetría">
+          <section class="panel page-stack"><div class="panel-header"><div><h3>Diagnóstico de rendimiento</h3><span>Tiempos y errores observados en la WebApp durante el periodo seleccionado.</span></div></div>
+          <section class="settings-form-grid">
+            <label class="field"><span>Usuario</span><select id="analyticsUser"><option value="">Todos</option>${Array.from(new Set([...(report.users || []), state.analyticsUserEmail].filter(Boolean))).map(email =>
+              `<option value="${UI.escape(email)}" ${email === state.analyticsUserEmail ? 'selected' : ''}>${UI.escape(email)}</option>`
+            ).join('')}</select></label>
+            <label class="field"><span>Periodo</span><select id="analyticsDays">${[7, 30, 90, 180, 365].map(days =>
+              `<option value="${days}" ${days === state.analyticsDays ? 'selected' : ''}>${days} días</option>`
+            ).join('')}</select></label>
+            <button id="downloadAnalytics" class="secondary-button" type="button">Actualizar y descargar JSON para Codex</button>
+          </section>
+          <div class="overview-kpi-grid">${[
+            {label:'Eventos',value:UI.formatNumber(report.summary.events),hint:'Eventos registrados'},
+            {label:'Errores',value:UI.formatNumber(report.summary.errors),hint:'Fallos de cliente y RPC'},
+            {label:'Duración media',value:UI.formatNumber(report.summary.averageDurationMs)+' ms',hint:'Solo mediciones con duración'},
+            {label:'Percentil 95',value:UI.formatNumber(report.summary.p95DurationMs)+' ms',hint:'Cola lenta observada'}
+          ].map(UI.kpi).join('')}</div></section>
+          <section class="analytics-freshness admin-telemetry-only ${analyticsWarning ? 'analytics-freshness-warning' : ''}">
+            <strong>Datos consultados ${UI.escape(UI.formatDate(report.export.generatedAt))}</strong>
+            <span>Último evento: ${report.export.dataAsOf ? UI.escape(UI.formatDate(report.export.dataAsOf)) : 'sin eventos'} · ${UI.formatNumber(report.export.includedRows)} de ${UI.formatNumber(report.export.matchingRows)} filas incluidas en el detalle.</span>
+            ${report.quality.rowsTruncated ? '<small>El resumen es completo para el periodo, pero el detalle está truncado. Codex debe usar summary para totales.</small>' : ''}
+            ${report.quality.sourceAtRetentionLimit ? '<small>La fuente alcanzó su límite de retención: los totales anteriores conservados podrían no cubrir todo el periodo solicitado.</small>' : ''}
+            ${report.quality.invalidTimestampRows || report.quality.futureTimestampRowsExcluded ? `<small>Se excluyeron ${UI.formatNumber(report.quality.invalidTimestampRows)} fechas inválidas y ${UI.formatNumber(report.quality.futureTimestampRowsExcluded)} fechas futuras.</small>` : ''}
+            ${report.quality.unversionedEvents ? `<small>${UI.formatNumber(report.quality.unversionedEvents)} eventos históricos no declaran versión. No deben atribuirse automáticamente al código actual.</small>` : ''}
+          </section>
+          <section class="panel-card page-stack"><h3>Privacidad y consumo</h3><p class="inline-caption">La descarga contiene datos de uso de la WebApp, incluidos identificadores de usuarios y sesiones. Utilízala únicamente para diagnóstico autorizado. Los tiempos de RPC son observados desde el cliente, no tiempos de CPU del servidor.</p></section>
+        </section>`;
       }
-      if (epoch !== state.navigationEpoch || state.route !== 'settings') return;
-      const report = state.analyticsReport;
-      const analyticsWarning = report.quality.rowsTruncated ||
-        report.quality.sourceAtRetentionLimit ||
-        report.quality.invalidTimestampRows > 0 ||
-        report.quality.futureTimestampRowsExcluded > 0 ||
-        report.quality.unversionedEvents > 0;
-      body += `<section class="page-stack">
-        <section class="panel-card settings-form-grid">
-          <label class="field"><span>Usuario</span><select id="analyticsUser"><option value="">Todos</option>${(report.users || []).map(email =>
-            `<option value="${UI.escape(email)}" ${email === state.analyticsUserEmail ? 'selected' : ''}>${UI.escape(email)}</option>`
-          ).join('')}</select></label>
-          <label class="field"><span>Periodo</span><select id="analyticsDays">${[7, 30, 90, 180, 365].map(days =>
-            `<option value="${days}" ${days === state.analyticsDays ? 'selected' : ''}>${days} días</option>`
-          ).join('')}</select></label>
-          <button id="downloadAnalytics" class="secondary-button" type="button">Actualizar y descargar JSON para Codex</button>
-        </section>
-        <section class="analytics-freshness admin-telemetry-only ${analyticsWarning ? 'analytics-freshness-warning' : ''}">
-          <strong>Datos consultados ${UI.escape(UI.formatDate(report.export.generatedAt))}</strong>
-          <span>Último evento: ${report.export.dataAsOf ? UI.escape(UI.formatDate(report.export.dataAsOf)) : 'sin eventos'} · ${UI.formatNumber(report.export.includedRows)} de ${UI.formatNumber(report.export.matchingRows)} filas incluidas en el detalle.</span>
-          ${report.quality.rowsTruncated ? '<small>El resumen es completo para el periodo, pero el detalle está truncado. Codex debe usar summary para totales.</small>' : ''}
-          ${report.quality.sourceAtRetentionLimit ? '<small>La fuente alcanzó su límite de retención: los totales anteriores conservados podrían no cubrir todo el periodo solicitado.</small>' : ''}
-          ${report.quality.invalidTimestampRows || report.quality.futureTimestampRowsExcluded ? `<small>Se excluyeron ${UI.formatNumber(report.quality.invalidTimestampRows)} fechas inválidas y ${UI.formatNumber(report.quality.futureTimestampRowsExcluded)} fechas futuras.</small>` : ''}
-          ${report.quality.unversionedEvents ? `<small>${UI.formatNumber(report.quality.unversionedEvents)} eventos históricos no declaran versión. No deben atribuirse automáticamente al código actual.</small>` : ''}
-        </section>
-      </section>`;
     }
     view().innerHTML = `<section class="admin-content page-stack"><div class="admin-tabs" role="tablist" aria-label="Secciones de Administración" aria-orientation="horizontal">${tabs.map(tab=>`<button id="admin-tab-${tab[0]}" class="admin-tab settings-tab ${tab[0]==='ingest'?'desktop-only':''} ${tab[0]===activeTab?'active':''}" data-settings-tab="${tab[0]}" role="tab" aria-selected="${tab[0]===activeTab}" type="button">${tab[1]}</button>`).join('')}</div>${body}</section>`;
     bindAdminTabs();
@@ -1597,6 +1662,24 @@ const App = (() => {
     if (activeTab === 'usage') bindAdoption(state.usageAnalytics);
     if (activeTab === 'usage-analysis') renderAdminUsage(state.usageAnalytics);
     if (activeTab === 'subscribers') bindSubscriptions(state.newsletterSettings);
+    if (activeTab === 'logs') {
+      if (state.logRecord === 'history') bindAdminHistory(state.newsletterSettings);
+      $('admin-log-section').onchange = async event => {
+        state.logRecord = event.target.value;
+        const logEpoch = ++state.navigationEpoch;
+        logPage = 0;
+        if (state.logRecord === 'history') state.newsletterSettings = null;
+        else state.analyticsReport = null;
+        showRouteLoading('Cargando registro…');
+        const reload = async () => {
+          try { await renderSettings(); }
+          catch (error) {
+            if (logEpoch === state.navigationEpoch && state.route === 'settings') renderDataUnavailable(error.message, reload);
+          }
+        };
+        await reload();
+      };
+    }
     if ($('admin-business-section')) $('admin-business-section').onchange = async event => {
       state.businessCatalog = event.target.value; await renderSettings();
     };
@@ -1619,28 +1702,34 @@ const App = (() => {
       await renderSettings();
     });
     const reloadAnalytics = async () => {
-      state.navigationEpoch += 1;
+      const analyticsEpoch = ++state.navigationEpoch;
       state.analyticsUserEmail = $('analyticsUser').value;
       state.analyticsDays = Number($('analyticsDays').value || 30);
       state.analyticsReport = null;
-      showRouteLoading('Actualizando analítica…');
-      await renderSettings();
+      showRouteLoading('Actualizando telemetría…');
+      const reload = async () => {
+        try { await renderSettings(); }
+        catch (error) {
+          if (analyticsEpoch === state.navigationEpoch && state.route === 'settings') renderDataUnavailable(error.message, reload);
+        }
+      };
+      await reload();
     };
     if ($('analyticsUser')) $('analyticsUser').addEventListener('change', reloadAnalytics);
     if ($('analyticsDays')) $('analyticsDays').addEventListener('change', reloadAnalytics);
     if ($('downloadAnalytics')) $('downloadAnalytics').addEventListener('click', async event => {
       const button = event.currentTarget;
+      const userEmail = state.analyticsUserEmail, days = state.analyticsDays;
       button.disabled = true;
       try {
         setBusy(true);
-        trackEvent('analytics_export_requested', { days: state.analyticsDays });
+        trackEvent('analytics_export_requested', { days });
         await deadline(flushAnalytics(), 30000, 'No se pudo consolidar la telemetría pendiente.');
         const freshReport = await deadline(RPC.call('getAnalyticsReport', {
-          userEmail: state.analyticsUserEmail,
-          days: state.analyticsDays,
+          userEmail, days,
           captureMode: 'export'
         }), 30000, 'No se pudo obtener una captura actualizada de la telemetría.');
-        state.analyticsReport = freshReport;
+        if (epoch === state.navigationEpoch && state.route === 'settings' && state.settingsTab === 'logs' && state.logRecord === 'telemetry') state.analyticsReport = freshReport;
         const blob = new Blob([JSON.stringify(freshReport, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement('a');
@@ -1652,11 +1741,11 @@ const App = (() => {
         URL.revokeObjectURL(url);
         UI.message('Telemetría consolidada y descargada con sello de frescura.', 'success');
         trackEvent('analytics_export_downloaded', {
-          days: state.analyticsDays,
+          days,
           matchingRows: freshReport.export.matchingRows,
           rowsTruncated: freshReport.quality.rowsTruncated
         });
-        await renderSettings();
+        if (epoch === state.navigationEpoch && state.route === 'settings' && state.settingsTab === 'logs' && state.logRecord === 'telemetry') await renderSettings();
       } catch (error) {
         UI.message(error.message, 'error');
       } finally {
@@ -1960,7 +2049,7 @@ const App = (() => {
         if (!isAdmin() || isShared()) return;
         state.navigationEpoch += 1;
         state.route = button.dataset.route;
-        if (state.route === 'settings') { state.settingsTab = 'health'; state.adminConsole = null; state.usageAnalytics = null; state.newsletterSettings = null; }
+        if (state.route === 'settings') { state.settingsTab = 'health'; state.logRecord = 'history'; logPage = 0; state.adminConsole = null; state.usageAnalytics = null; state.newsletterSettings = null; state.analyticsReport = null; }
         syncNavigation();
         showRouteLoading('Abriendo sección de administración…');
         trackEvent('admin_navigation', { target: state.route });
